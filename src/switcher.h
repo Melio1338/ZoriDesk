@@ -19,7 +19,60 @@ int advance(int origin,int count,int dir){
  return count<=0?-1:(origin+dir+count)%count;
 }
 int firstSlot(){return clamp(pos-slots/2,0,int(list.size())-slots);}
+// SW_RESTORE is queued on the target thread. Check progress briefly after
+// Alt is released. Never redirect a later user action to the old selection.
+constexpr UINT_PTR focusTimer=313;
+struct PendingFocus{
+ Win item{};
+ HWND previous{};
+ DWORD input{};
+ ULONGLONG deadline{};
+ int attempts{};
+} focus;
+void cancelFocus(){
+ if(!focus.item.hwnd)return;
+ KillTimer(control,focusTimer);
+ focus={};
+}
+HWND destination(HWND owner){
+ if(IsWindowEnabled(owner))return owner;
+ HWND dialog=GetLastActivePopup(owner);
+ return dialog!=owner&&IsWindowVisible(dialog)&&IsWindowEnabled(dialog)?dialog:nullptr;
+}
+void verifyFocus(){
+ auto& item=focus.item;
+ if(!item.hwnd)return;
+ LASTINPUTINFO input{sizeof input};
+ HWND current=GetForegroundWindow();
+ if(wnd||opened||menuActive||GetTickCount64()>=focus.deadline||
+    !GetLastInputInfo(&input)||input.dwTime!=focus.input||
+    !alive(item)||!desks.here(item.hwnd)){cancelFocus();return;}
+ auto dest=destination(item.hwnd);
+ if(!dest||(current&&current!=focus.previous&&current!=item.hwnd&&current!=dest)){
+  cancelFocus();return;
+ }
+ if(IsIconic(item.hwnd)||IsIconic(dest))return;
+ if(current==dest){cancelFocus();return;}
+ SetForegroundWindow(dest);
+ if(++focus.attempts>=2||GetForegroundWindow()==dest)cancelFocus();
+}
+void selectWindow(Win target){
+ cancelFocus();
+ if(!target.hwnd||!alive(target)||!desks.here(target.hwnd))return;
+ HWND owner=target.hwnd,previous=GetForegroundWindow();
+ if(IsIconic(owner))ShowWindowAsync(owner,SW_RESTORE);
+ auto dest=destination(owner);
+ if(!dest)return;
+ if(dest!=owner&&IsIconic(dest))ShowWindowAsync(dest,SW_RESTORE);
+ SetForegroundWindow(dest);
+ if(GetForegroundWindow()==dest&&!IsIconic(dest)&&!IsIconic(owner))return;
+ LASTINPUTINFO input{sizeof input};
+ if(!GetLastInputInfo(&input))return;
+ focus={move(target),previous,input.dwTime,GetTickCount64()+320,0};
+ if(!SetTimer(control,focusTimer,55,nullptr))cancelFocus();
+}
 void end(bool commit){
+ if(!commit)cancelFocus();
  if(!wnd)return;
  for(auto& v:list)release(v);
  live=false;
@@ -28,13 +81,7 @@ void end(bool commit){
  auto old=wnd;wnd=nullptr;KillTimer(old,1);
  DestroyWindow(old);c.release();list.clear();pos=0;
  if(!opened)trimIcons(true);
- if(target.hwnd&&alive(target)&&desks.here(target.hwnd)){
-  if(IsIconic(target.hwnd))ShowWindowAsync(target.hwnd,SW_RESTORE);
-  // A modal prompt can disable the owner. Select its visible popup.
-  auto popup=GetLastActivePopup(target.hwnd);
-  auto dest=!IsWindowEnabled(target.hwnd)&&IsWindowVisible(popup)?popup:target.hwnd;
-  SetForegroundWindow(dest);
- }
+ if(commit)selectWindow(move(target));
 }
 bool preview(Win& v,float x){
  if(!live)return false;
@@ -107,6 +154,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
 }
 void step(int dir){
  if(!dir||dir==2){end(!dir);return;}
+ cancelFocus();
  if(menuActive||(dir!=-1&&dir!=1))return;
  if(!wnd){
   auto current=opened?previous:GetForegroundWindow();

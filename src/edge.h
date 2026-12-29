@@ -1,6 +1,18 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+// The right corner belongs to the title bar. Use coordinates relative
+// to the current monitor, including monitors left of the primary one.
+struct TopIntent {
+ unsigned long long since=0;
+ void reset(){since=0;}
+ bool sample(unsigned long long now,int x,int y,int width,int dpi,bool pressed){
+  int buttons=std::min(width/3,(156*dpi+95)/96);
+  if(pressed||x<0||x>=width-buttons||y<0||y>=3){reset();return false;}
+  if(!since)since=now;
+  return now-since>=105;
+ }
+};
 // A reversible slide with no frame counter or permanent animation timer.
 struct EdgeSlide{
  using Time=unsigned long long;

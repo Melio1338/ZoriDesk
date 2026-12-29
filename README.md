@@ -2,12 +2,13 @@
 
 <p align="center">
   <strong>Верхняя панель, док и обзор рабочих столов для Windows 11</strong><br>
-  C++17 · Win32 · Direct2D · Beta 13
+  C++17 · Win32 · Direct2D · Beta 13.1<br>
+  <sub>Melio1338 · при участии OpenAI Codex</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.13.0-beta/ZoriDesk-13-Portable.zip"><strong>Скачать Portable ZIP</strong></a> ·
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.13.0-beta/ZoriDesk-13-Portable.exe">Только EXE</a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.13.1-beta/ZoriDesk-13.1-Portable.zip"><strong>Скачать Portable ZIP</strong></a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.13.1-beta/ZoriDesk-13.1-Portable.exe">Только EXE</a> ·
   <a href="https://github.com/Melio1338/ZoriDesk/releases">Все версии</a> ·
   <a href="src/README.txt">Руководство</a>
 </p>
@@ -22,6 +23,17 @@
 4. Для выхода и возврата панели Windows нажмите **Ctrl + Alt + F12**. Завершайте старую версию перед запуском новой.
 
 <p align="center"><img src="docs/images/dock.gif" alt="Выдвижение нижнего дока" width="684"></p>
+
+## Автозапуск
+
+Откройте **Настройки → Обзор** и включите **Запускать при входе в Windows**. ZoriDesk создаст ярлык для текущего пользователя. После перемещения приложения выберите новую версию там же. Перед удалением программы отключите автозапуск.
+
+<details>
+<summary>Где находится переключатель</summary>
+
+<img src="docs/images/startup.png" width="620" alt="Автозапуск в нижней части вкладки Обзор">
+
+</details>
 
 ## Настройте рабочее место
 
@@ -39,6 +51,13 @@
 | ![Громкость и подключения](docs/images/quick.png) | ![Меню питания](docs/images/power.png) |
 
 *Изображения получены с помощью отрисовки ZoriDesk. Приложения, значки и показатели в примерах демонстрационные.*
+
+## Что изменилось в Beta 13.1
+
+- Кнопки окна справа вверху доступны без случайного вызова панели. В остальных местах ненадолго задержите указатель у верхнего края.
+- После закрытия или сворачивания развёрнутого окна панели плавно возвращаются, если включена анимация.
+- Alt + Tab повторно проверяет активацию окна после восстановления. Новый ввод отменяет повтор.
+- Автозапуск можно включить в настройках.
 
 ## Что изменилось в Beta 13
 
@@ -74,6 +93,8 @@
 Подробности доступны в [руководстве](src/README.txt). Условия использования сторонних компонентов приведены в [Adwaita](src/Adwaita.txt), [VDA](src/VDA-LICENSE.txt) и [описании палитр](src/licenses/Sources.txt).
 
 Сценарии подтверждения и смены окна проверяются командой `.\tests\taskaction\check.ps1`. Тест работает с имитациями процессов.
+
+Команда `tests\edge\test.cmd` проверяет зоны наведения и анимацию. Команда `tests\startup\test.cmd` проверяет создание и удаление ярлыков во временной папке без изменения автозагрузки.
 
 ## Contributors
 

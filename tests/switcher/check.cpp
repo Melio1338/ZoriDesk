@@ -37,7 +37,15 @@ template<class F> void enumMock(F f,LPARAM p){f(HWND(10),p);f(HWND(20),p); }
 #define GetWindowText(h,t,n) (++titleReads,wcscpy_s((t),(n),L"Папка — Документы"),1)
 #define DwmGetWindowAttribute(...) ((void)0)
 #define GetWindowRect(h,r) (*(r)=RECT{0,0,600,400},true)
-#define IsIconic(h) true
+bool iconic=true,disabled=false;
+HWND foreground=HWND(12),popup=nullptr;
+ULONGLONG clockMs=10;
+DWORD inputStamp=2;
+#define GetForegroundWindow() foreground
+#define GetTickCount64() clockMs
+#define GetLastInputInfo(p) ((p)->dwTime=inputStamp,true)
+#define SetTimer(...) 1
+#define IsIconic(h) iconic
 #define DwmRegisterThumbnail(...) E_FAIL
 #define DwmQueryThumbnailSourceSize(...) ((void)0)
 #define GetDpiForWindow(h) 96
@@ -47,8 +55,8 @@ template<class F> void enumMock(F f,LPARAM p){f(HWND(10),p);f(HWND(20),p); }
 #define KillTimer(...) ((void)0)
 #define trimIcons(...) ((void)0)
 #define ShowWindowAsync(h,n) (restored=h)
-#define GetLastActivePopup(h) HWND(0)
-#define IsWindowEnabled(h) true
+#define GetLastActivePopup(h) popup
+#define IsWindowEnabled(h) (!disabled||(h)==popup)
 #define SetForegroundWindow(h) (activated=h)
 #undef PostMessage
 #define PostMessage(h,m,w,l) (command.push_back(int(w)),true)
@@ -87,6 +95,22 @@ monitor=nullptr;
  assert(list[0].hwnd==HWND(20)&&alive(list[0]));
  ownerPid=100;assert(!alive(list[0]));wnd=HWND(40);end(true);assert(!activated);
  ownerPid=20;refreshWindows(&list);wnd=HWND(40);end(true);assert(activated==HWND(20)&&restored==activated);
+ // Restore has not completed. Do not repeat the request until it has.
+ activated=nullptr;verifyFocus();assert(!activated&&focus.item.hwnd);
+ iconic=false;verifyFocus();assert(activated==HWND(20));
+ foreground=activated;verifyFocus();assert(!focus.item.hwnd);
+ auto queue=[](){
+  foreground=HWND(12);refreshWindows(&list);wnd=HWND(40);
+  end(true);assert(focus.item.hwnd);activated=nullptr;
+ };
+ queue();foreground=HWND(50);verifyFocus();assert(!activated&&!focus.item.hwnd);
+ queue();++inputStamp;verifyFocus();assert(!activated&&!focus.item.hwnd);
+ queue();ownerPid=100;verifyFocus();assert(!activated&&!focus.item.hwnd);ownerPid=20;
+ queue();clockMs+=500;verifyFocus();assert(!activated&&!focus.item.hwnd);
+ queue();end(false);verifyFocus();assert(!activated&&!focus.item.hwnd);
+ queue();verifyFocus();verifyFocus();assert(!focus.item.hwnd);
+ disabled=true;popup=HWND(66);refreshWindows(&list);wnd=HWND(40);end(true);
+ assert(activated==popup);disabled=false;popup=nullptr;
  activated=nullptr;refreshWindows(&list);wnd=HWND(40);end(false);assert(!activated);
  for(int n=1;n<300;n++){
   assert(advance(-1,n,1)==0&&advance(0,n,-1)==n-1);
@@ -106,7 +130,7 @@ monitor=nullptr;
  fire(VK_MENU);fire(VK_TAB);fire(VK_TAB,true);assert(fire(VK_ESCAPE)==1);assert(fire(VK_ESCAPE,true)==1);fire(VK_MENU,true);
  assert((command==vector<int>{1,2}));command.clear();
  fire(VK_CONTROL);fire(VK_MENU);assert(!fire(VK_TAB));fire(VK_TAB,true);fire(VK_MENU,true);fire(VK_CONTROL,true);assert(command.empty());
- puts("PASS: title, isolated snapshot, stale handles, restore, cancel, wrapping, Win+Tab, Win+E, Alt+Tab, reverse, Ctrl+Alt+Tab, Escape, native menu fallback.");
+ puts("PASS: title, isolated snapshot, stale handles, delayed restore, focus timeout, new input, modal dialog, cancel, wrapping, Win+Tab, Win+E, Alt+Tab, reverse, Ctrl+Alt+Tab, Escape, native menu fallback.");
 }
 
 

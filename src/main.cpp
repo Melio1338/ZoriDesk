@@ -35,7 +35,7 @@ HWND control,ov,previous;
 Desktops desks;
 #include "layer.h"
 #include "edge.h"
-struct Panel{int movingWidget=0;float dropX=-1;EdgeSlide slide;StripLayer layer;bool layered=true;HWND hwnd;HMONITOR mon;RECT r;bool attached=false,hidden=false;Canvas c;int hot=0;int shape[2+WCount*2]{};
+struct Panel{int movingWidget=0;float dropX=-1;TopIntent intent;EdgeSlide slide;StripLayer layer;bool layered=true;HWND hwnd;HMONITOR mon;RECT r;bool attached=false,hidden=false;Canvas c;int hot=0;int shape[2+WCount*2]{};
  float glow[WCount]={};float selected=-1;ULONGLONG last=0;};
 vector<unique_ptr<Panel>> panels;
 struct Win{HWND hwnd;App app;wstring title;HTHUMBNAIL thumb=nullptr;SIZE size{};Box pos{},start{};
@@ -780,7 +780,7 @@ int allocatedMargin=0;
 void reserve(Panel& p){
  allocatedMargin=stripMargin();
  SetPropW(p.hwnd,L"ZoriDeskHidden",HANDLE(INT_PTR(p.hidden?2:1)));
- p.slide={};
+ p.intent.reset();
  auto h=p.hwnd;APPBARDATA a={sizeof a};a.hWnd=h;a.uCallbackMessage=appbar;
  if(!p.attached&&!preview)p.attached=SHAppBarMessage(ABM_NEW,&a)!=0;
  a.uEdge=ABE_TOP;a.rc=p.r;
@@ -834,7 +834,7 @@ LRESULT CALLBACK panelProc(HWND h,UINT m,WPARAM w,LPARAM l){
    bool ok=p->layer.begin(h,p->c);
    if(ok){
     auto& c=p->c;
-    if(p->hidden)c.rt->SetTransform(D2D1::Matrix3x2F::Translation(0,roundf((p->slide.value-1)*c.h*c.s)/c.s));
+    if(p->hidden||p->slide.active())c.rt->SetTransform(D2D1::Matrix3x2F::Translation(0,roundf((p->slide.value-1)*c.h*c.s)/c.s));
     topBar(c,p->hot,p);
     c.rt->SetTransform(D2D1::Matrix3x2F::Identity());
     ok=p->layer.present(h,c);
@@ -1088,7 +1088,7 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==Switcher::msg){Switcher::step(int(w));return 0;}
  if(m==command){
   if(menuActive&&w!=Quit)return 0;
-  if(w!=Tick&&Switcher::wnd)Switcher::end(false);
+  if(w!=Tick)Switcher::end(false);
   if(w!=Tick){
    bool pending=resumeOverview!=0;
    cancelResume();
@@ -1140,6 +1140,7 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
  }
  if(m==WM_TIMER){
   if(w==releaseAudio){KillTimer(h,w);wheelAudio.Reset();return 0;}
+  if(w==Switcher::focusTimer){Switcher::verifyFocus();return 0;}
   if(w==edgeTimer){edges();return 0;}if(w!=3)KillTimer(h,w);
   if(w==peekTimer){trayPeek=false;stockBars(false);Resident::refresh(true);}
   if(w==Resident::refreshDelay&&!opened){

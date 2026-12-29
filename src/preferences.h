@@ -2,6 +2,7 @@
 #include <windowsx.h>
 #include <dwmapi.h>
 #include <vector>
+#include "startup.h"
 #include <algorithm>
 
 inline HWND prefWindow=nullptr;
@@ -12,14 +13,15 @@ inline Canvas cv;
 inline float scale=1,ox=0,oy=0;
 inline int tab=0,focus=0,hover=-1,pressed=-1;
 inline bool keyboard=false,tracking=false;
-enum Field {Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,Reset};
+inline auto startup=ZoriStartup::State::Off;
+enum Field {Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,Reset};
 struct Target {Box r;Field field;int choice,row;};
 inline std::vector<Target> targets;
-inline constexpr Field rows[7][13]={{Pages,Theme,Icon,Shade,Blur,Animation,Speed,Reset},{Pages,Height,TimeOnly,Date,Full,Stock,FrameLimit,Reset},{Pages,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Reset},{Pages,Theme,Reset},
+inline constexpr Field rows[7][13]={{Pages,Theme,Icon,Shade,Blur,Animation,Speed,Autostart,Reset},{Pages,Height,TimeOnly,Date,Full,Stock,FrameLimit,Reset},{Pages,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Reset},{Pages,Theme,Reset},
  {Pages,Style,Surface,Margin,Inset,Spacing,Radius,AccentClock,Numbers,Reset},
  {Pages,DockFinish,ShowDock,Icon,DockGap,DockRadius,DockPadding,TintDock,Indicators,DockMark,AppIcon,Reset},
  {Pages,Skin,PowerLook,PreviewPower,Reset}};
-inline int count(){return tab==0?8:tab==1?8:tab==2?13:tab==3?3:tab==6?5:tab==5?12:10;}
+inline int count(){return tab==0?9:tab==1?8:tab==2?13:tab==3?3:tab==6?5:tab==5?12:10;}
 struct Palette {unsigned bg,card,chips,fg,sub,accent,sky;};
 inline Palette colors(){auto t=palette();return {t.back,t.card,t.chips,t.ink,t.sub,t.accent,t.sky};}
 inline void title(HWND h){
@@ -60,6 +62,22 @@ inline float thumbSize(){return matchCount>11?411.f*11/matchCount:411.f;}
 inline float thumbY(){return 105.f+(411.f-thumbSize())*widgetOffset/max(1,lastOffset());}
 inline void editWidget(int choice);
 inline void change(Field f,int n){
+ if(f==Autostart){
+  using State=ZoriStartup::State;
+  auto before=ZoriStartup::status();
+  bool enable=n<0?before!=State::Current:n!=0;
+  POINT pt{};GetCursorPos(&pt);
+  if(before==State::Previous){
+   int choice=panelMenu(prefWindow,{{1,L"Отмена"},{2,L"Запускать эту версию"},{3,L"Отключить автозапуск"}},pt,L"Уже выбрана другая версия",L"Изменить ярлык ZoriDesk при входе в Windows?");
+   if(choice!=2&&choice!=3){startup=before;redraw();return;}
+   enable=choice==2;
+  }
+  if(before==State::Conflict)
+   panelMenu(prefWindow,{{1,L"Понятно"}},pt,L"Не удалось изменить автозапуск",L"Проверьте доступ и ярлык ZoriDesk.lnk в shell:startup");
+  else if(!ZoriStartup::update(ZoriStartup::path(),ZoriStartup::executable(),before,enable))
+   panelMenu(prefWindow,{{1,L"Понятно"}},pt,L"Не удалось изменить автозапуск",L"Проверьте права на папку автозагрузки");
+  startup=ZoriStartup::status();redraw();return;
+ }
  if(f==AppIcon){
   Launcher::choose(prefWindow,Resident::c);cv.images.erase(L"@launcher");
   if(Resident::wnd)InvalidateRect(Resident::wnd,nullptr,FALSE);
@@ -107,7 +125,7 @@ inline void step(Field f,int d,bool cycle=false){
  if(f==Widget){
   int id=widgetRow(focus);editWidget(id*10+(cycle?6:1+std::clamp(prefs.mode[id]+d,0,2)));  return;
  }
- if(toggle(f)){change(f,cycle?-1:(d>0));return;}
+ if(f==Autostart||toggle(f)){change(f,cycle?-1:(d>0));return;}
  if(f==Reset||f==AppIcon){if(cycle)change(f,0);return;}
  int v=0,lo=0,hi=0,by=1;
  switch(f){
@@ -256,7 +274,17 @@ inline void paint(HWND h){
   row(4,394,L"Скрывать панели у развёрнутых окон",L"Подведите курсор к краю экрана, чтобы вернуть их",false);
   row(5,458,L"Панель задач Windows",L"Оставить стандартную панель вместе с ZoriDesk",true);
  }
- if(tab==5){
+ if(tab==0){
+  Box button=rect(25,529,386,36);
+  bool on=startup==ZoriStartup::State::Current;
+  if(add(button,Autostart,-1,7))cv.fill(button,10,p.fg,.08f);
+  ring(button,7);
+  auto label=startup==ZoriStartup::State::Previous?L"Автозапуск · другая версия":
+   startup==ZoriStartup::State::Conflict?L"Автозапуск · проверьте ярлык":L"Запускать при входе в Windows";
+  cv.text(label,rect(36,530,305,34),14,p.fg,true,true);
+  cv.fill(rect(351,534,47,26),13,on?p.accent:(lightTheme()?0xb4b4b4:0x66646a));
+  cv.fill(rect(on?375.f:354.f,537,20,20),10,0xffffff);
+ }else if(tab==5){
   auto iconButton=rect(26,530,230,34);
   cv.fill(iconButton,12,p.card);
   if(add(iconButton,AppIcon,0,10))cv.fill(iconButton,12,p.fg,.10f);
@@ -277,7 +305,7 @@ inline LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
  case WM_ERASEBKGND:return 1;
  case WM_PAINT:{PAINTSTRUCT ps;BeginPaint(h,&ps);paint(h);EndPaint(h,&ps);return 0;}
  case WM_DISPLAYCHANGE:cv.release();redraw();return 0;
- case WM_ACTIVATE:if(LOWORD(wp)!=WA_INACTIVE){redraw();SetTimer(h,1,180,nullptr);}break;
+ case WM_ACTIVATE:if(LOWORD(wp)!=WA_INACTIVE){startup=ZoriStartup::status();redraw();SetTimer(h,1,180,nullptr);}break;
  case WM_TIMER:if(wp==1){KillTimer(h,1);redraw();return 0;}break;
  case WM_SETFOCUS:case WM_KILLFOCUS:case WM_SIZE:InvalidateRect(h,nullptr,FALSE);return 0;
  case WM_DPICHANGED:{

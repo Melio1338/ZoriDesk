@@ -30,7 +30,7 @@ int dragPin=-1,dropPin=-1;
 wstring dragIdentity;
 int pinHit(LPARAM l){
  float y=GET_Y_LPARAM(l)/c.s;
- if(y<0||y>=c.h||(peek&&y<(1-slide.value)*c.h))return -1;
+ if(y<0||y>=c.h||((peek||slide.active())&&y<(1-slide.value)*c.h))return -1;
  int i=at(GET_X_LPARAM(l)/c.s);
  return i>=0&&i<int(pins.size())&&i<int(dock.size())&&dock[i].id==pins[i].id?i:-1;
 }
@@ -139,7 +139,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   if(IsWindowVisible(h)){
    bool ok=layered?layer.begin(h,c):c.begin(h,background);
    if(ok&&layered){
-    float shift=peek?roundf((1-slide.value)*c.h*c.s)/c.s:0.f;
+    float shift=(peek||slide.active())?roundf((1-slide.value)*c.h*c.s)/c.s:0.f;
     c.rt->SetTransform(D2D1::Matrix3x2F::Translation(0,shift));
    }
    if(ok){

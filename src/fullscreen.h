@@ -119,8 +119,10 @@ void setEdgePeriod(unsigned ms){
 }
 void suspendEdges(){
  setEdgePeriod(0);Resident::slide={};Resident::peek=false;
- for(auto& p:panels)if(p->hidden){
-  p->slide={};p->hot=0;
+ for(auto& p:panels){
+  p->intent.reset();p->slide={};
+  if(!p->hidden){InvalidateRect(p->hwnd,nullptr,FALSE);continue;}
+  p->hot=0;
   if(IsWindowVisible(p->hwnd))ShowWindow(p->hwnd,SW_HIDE);
  }
 }
@@ -138,12 +140,24 @@ void edges(){
  bool moving=false,hasPanel=false,dockAllowed=false,dockTrigger=false,dockHold=false;
  auto now=GetTickCount64();
  auto primary=MonitorFromPoint({0,0},MONITOR_DEFAULTTOPRIMARY);
- for(auto& p:panels)if(p->hidden){
+ for(auto& p:panels){
+  if(!p->hidden){
+   if(p->slide.active()){
+    p->slide.tick(now,true,false,false,animateUI(),prefs.speed);
+    InvalidateRect(p->hwnd,nullptr,FALSE);
+    moving|=p->slide.active();
+   }
+   continue;
+  }
   hasPanel=true;
   auto& s=p->slide;
   RECT r=p->r,b{};
   bool within=PtInRect(&r,a)!=FALSE;
-  bool trigger=within&&a.y<r.top+3;
+  bool trigger=false;
+  if(within&&a.y<r.top+3)
+   trigger=p->intent.sample(now,a.x-r.left,a.y-r.top,r.right-r.left,GetDpiForWindow(p->hwnd),
+    (GetAsyncKeyState(VK_LBUTTON)|GetAsyncKeyState(VK_RBUTTON))&0x8000);
+  else p->intent.reset();
   if(trigger||s.visible()){
    bool withinGap=within&&GetWindowRect(p->hwnd,&b)&&a.y<b.bottom+10;
    bool keep=s.visible()&&!withinGap&&keepPanelOpen();
@@ -175,12 +189,16 @@ void edges(){
   }
   if(changed&&Resident::peek)InvalidateRect(Resident::wnd,nullptr,FALSE);
   moving|=slide.active();
+ }else if(!dockAllowed&&!Resident::peek&&slide.active()){
+  slide.tick(now,true,false,false,animateUI(),prefs.speed);
+  if(Resident::wnd)InvalidateRect(Resident::wnd,nullptr,FALSE);
+  moving|=slide.active();
  }else if(!dockAllowed&&Resident::peek){
   slide={};Resident::peek=false;Resident::refresh(false);
  }
  // While hidden, sample only the pointer. A frame timer is needed only
  // during the short slide, never during steady-state fullscreen use.
- setEdgePeriod(!hasPanel?0:moving?12:55);
+ setEdgePeriod(moving?12:hasPanel?55:0);
 }
 void checkFullscreen(){
  if(exiting||preview)return;
@@ -188,16 +206,25 @@ void checkFullscreen(){
  for(auto& p:panels){
   bool hideNow=prefs.fullscreen&&screenCovered(*p,active);
   if(hideNow==p->hidden)continue;
+  // Seed the return before registering the visible appbar. A partially
+  // revealed panel continues from its current position.
+  bool reveal=!hideNow&&!opened&&prefs.fullscreen&&animateUI();
+  auto now=GetTickCount64();
+  if(reveal)p->slide.tick(now,true,false,false,true,prefs.speed);
+  else p->slide={};
   p->hidden=hideNow;p->hot=0;reserve(*p);
   if(p->mon==MonitorFromPoint({0,0},MONITOR_DEFAULTTOPRIMARY)){
-   Resident::slide={};Resident::peek=false;
+   if(reveal&&prefs.resident&&loaded&&!trayPeek)
+    Resident::slide.tick(now,true,false,false,true,prefs.speed);
+   else Resident::slide={};
+   Resident::peek=false;
    Resident::refresh(false);
   }
   if(!hideNow)Resident::schedule();
   if(hideNow){ShowWindow(p->hwnd,SW_HIDE);p->c.release();}
   else{
-   SetWindowPos(p->hwnd,HWND_TOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE|SWP_SHOWWINDOW);
-   InvalidateRect(p->hwnd,nullptr,FALSE);
+   RedrawWindow(p->hwnd,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW);
+   if(reveal&&Resident::wnd&&IsWindowVisible(Resident::wnd))UpdateWindow(Resident::wnd);
   }
  }
  // The foreground window may sit below a small always-on-top utility.
@@ -206,7 +233,10 @@ void checkFullscreen(){
   if(fg&&GetWindowThreadProcessId(fg,&pid)&&pid!=GetCurrentProcessId())active.insert(fg);
  }
  watchTopWindows(move(active));
- if(any_of(panels.begin(),panels.end(),[](auto&p){return p->hidden;})){
+ bool returning=(!Resident::peek&&Resident::slide.active())||
+   any_of(panels.begin(),panels.end(),[](auto&p){return !p->hidden&&p->slide.active();});
+ if(returning&&!opened&&prefs.fullscreen)setEdgePeriod(12);
+ else if(any_of(panels.begin(),panels.end(),[](auto&p){return p->hidden;})){
   if(!opened&&!edgePeriod)setEdgePeriod(55);
  }else{
   setEdgePeriod(0);Resident::slide={};Resident::peek=false;
