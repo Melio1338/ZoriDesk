@@ -172,10 +172,12 @@ void loadPins(){
  }
 }
 void tip(wstring t){notice=move(t);SetTimer(control,8,2100,NULL);if(opened)InvalidateRect(ov,nullptr,FALSE);}
-void savePins(){
+bool savePins(){
+ for(const auto& a:pins)if(a.name.empty()||a.id.empty()||a.name.size()>4096||a.id.size()>8192)return false;
  wstring tmp=pinpath+L".tmp";ofstream f(tmp,ios::binary|ios::trunc);
  for(auto&a:pins){unsigned short n[]={WORD(a.name.size()),WORD(a.id.size())};f.write((char*)n,4);f.write((char*)a.name.data(),n[0]*2);f.write((char*)a.id.data(),n[1]*2);}
- f.close();if(!f||!MoveFileEx(tmp.c_str(),pinpath.c_str(),MOVEFILE_REPLACE_EXISTING))tip(L"Не удалось сохранить избранное");
+ f.close();if(!f||!MoveFileEx(tmp.c_str(),pinpath.c_str(),MOVEFILE_REPLACE_EXISTING)){DeleteFileW(tmp.c_str());tip(L"Не удалось сохранить избранное");return false;}
+ return true;
 }
 int indexOf(const vector<App>& v,const App& a){for(int i=0;i<int(v.size());i++)if(sameApp(v[i],a))return i;return -1;}
 void buildDock(){
@@ -572,11 +574,13 @@ void switchGrid(bool g){
 }
 void togglePin(App a){
  if(!loaded){tip(L"Список приложений ещё загружается");return;}
+ auto backup=pins;
  int i=indexOf(pins,a);
  if(i>=0)pins.erase(pins.begin()+i);else if(!a.id.empty()&&pins.size()<40)pins.push_back(a);
- savePins();buildDock();InvalidateRect(ov,NULL,FALSE);
+ if(!savePins())pins=move(backup);buildDock();InvalidateRect(ov,NULL,FALSE);
 }
 #include "popup.h"
+#include "taskaction.h"
 void run(App a){if(launchApp(a))hide(false);else tip(L"Не удалось запустить приложение");}
 void context(Hit b){
  if(b.k==AllApps){post(AppIconPage);return;}
@@ -605,11 +609,14 @@ void context(Hit b){
   if(!v.folder.empty())opts.push_back({6,L"Извлечь из папки"});
   for(int i=0;i<int(Library::folders.size());i++)if(Library::folders[i]!=v.folder)opts.push_back({2000+i,L"В папку  ›  "+Library::folders[i]});
  }
+ TaskAction task(h);
  if(h){opts.push_back({7,L"Новое окно"});opts.push_back({0,L""});for(int i=0;i<desks.count();i++)if(i!=desks.active)opts.push_back({10+i,L"На рабочий стол "+to_wstring(i+1)});
  opts.push_back({10+desks.count(),L"На новый рабочий стол"});opts.push_back({0,L""});opts.push_back({3,L"Закрыть окно"});}
+ if(task.available())opts.push_back({8,L"Завершить задачу…"});
  int sel=menu(ov,opts,p);
  if(sel==1){if(h)activate(h);else run(a);}else if(sel==2)togglePin(a);
- else if(sel==3){PostMessage(h,WM_CLOSE,0,0);SetTimer(control,4,350,nullptr);}
+ else if(sel==8)task.ask(ov,p);
+ else if(sel==3&&task.sameWindow()){PostMessage(h,WM_CLOSE,0,0);SetTimer(control,4,350,nullptr);}
  else if(sel==7)run(a);
  else if(sel==5)Library::begin(a.id,L"");
  else if(sel==4||sel==6||sel>=2000){
@@ -1116,7 +1123,7 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   if(menuActive||dragging||motion.duration||GetCapture()==ov){SetTimer(control,10,120,nullptr);return 0;}
 
   {lock_guard<mutex> l(lockApps);apps=move(incoming);}
-  loaded=true;loadPins();filter();if(opened)tick();else Resident::refresh(true);return 0;
+  loaded=true;loadPins();for(const auto& a:pins)rememberShortcut(a);filter();if(opened)tick();else Resident::refresh(true);return 0;
  }
  if(m==iconsDone){
   if(Switcher::wnd)InvalidateRect(Switcher::wnd,nullptr,FALSE);

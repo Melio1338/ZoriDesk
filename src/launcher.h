@@ -62,8 +62,12 @@ inline void choose(HWND owner,Canvas& c){
  vector<pair<int,wstring>> list;
  PCWSTR names[]={L"Заря",L"Девять точек",L"Полосы",L"Своя картинка PNG…"};
  for(int i=0;i<4;i++)list.push_back({i+1,wstring(i==mode?L"●   ":L"     ")+names[i]});
- list.push_back({0,L""});list.push_back({5,L"Настройки ZoriDesk…"});
+ wchar_t cls[64]{};GetClassNameW(owner,cls,64);
+ list.push_back({0,L""});
+ if(!wcscmp(cls,L"ZoriDeskDock"))list.push_back({6,L"Закрепить из файла…"});
+ if(owner!=prefWindow)list.push_back({5,L"Настройки ZoriDesk…"});
  int n=menu(owner,list,p)-1;
+ if(n==5){PostMessageW(owner,WM_APP+279,0,0);return;}
  if(n==4){post(PreferencesPage);return;}
  if(n<0||n>3)return;
  if(n==3){

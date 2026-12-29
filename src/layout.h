@@ -3,6 +3,7 @@
 struct Slots{
  Box b[WCount]{},islands[WCount]{};
  int count=0;
+ float moduleInset=0;
  bool fallback=false;
  explicit Slots(float w){
   // Spacing is the gap between targets. Don't add large empty margins inside
@@ -24,15 +25,27 @@ struct Slots{
   if(prefs.mode[WDay])sizes[WDay]=72;
   if(prefs.mode[WDisk])sizes[WDisk]=72;
   const float h=float(top);
-  float edge=prefs.style?max(4.f,stripMargin()*1.6f):6.f;
+  float edge=prefs.style?max(4.f,stripMargin()*1.6f):0.f;
+  float inset=float(prefs.inset);
   float gap=float(prefs.spacing),used[4]{};
   auto measure=[&](){
    fill_n(used,4,0.f);
    for(int i=1;i<WCount;i++){
-    int g=prefs.placement[i];if(g)used[g]+=sizes[i]+(used[g]>0?gap:0.f);
+    int g=prefs.placement[i];if(g)used[g]+=sizes[i]+(used[g]>0?gap:0.f)+(prefs.style==3?inset*2:0.f);
    }
-   return used[1]+used[2]+used[3]+edge*2+gap*2;
+   if(prefs.style==2)for(int g=1;g<=3;g++)if(used[g]>0)used[g]+=2*inset;
+   return used[1]+used[2]+used[3]+edge*2+gap*2+(prefs.style<2?inset*2:0.f);
   };
+  // Avoid hiding titles or indicators just to preserve decorative space.
+  if(measure()>w&&inset>0){
+   float requested=inset;
+   int boxes=prefs.style<2?1:0;
+   if(prefs.style==2)for(int g=1;g<=3;g++)boxes+=used[g]>0;
+   if(prefs.style==3)for(int i=1;i<WCount;i++)boxes+=prefs.placement[i]!=0;
+   inset=0;
+   float spare=w-measure();
+   inset=clamp(spare/(2*max(1,boxes)),0.f,requested);
+  }
   if(measure()>w){sizes[WMusic]=icon;sizes[WStats]=icon;sizes[WClock]=56;}
   if(measure()>w){sizes[WDesks]=min(sizes[WDesks],42.f);for(int j=WCalendar;j<WCount;j++)sizes[j]=icon;}
   if(measure()>w){
@@ -42,7 +55,7 @@ struct Slots{
    for(int i=1;i<WCount;i++)gaps+=prefs.placement[i]!=0;
    for(int g=1;g<=3;g++)gaps-=used[g]>0;
    float requested=gap;
-   gap=0;edge=2;
+   gap=0;edge=2;inset=0;
    float spare=w-measure();
    if(spare>=0)gap=min(requested,spare/gaps);
    else{
@@ -54,22 +67,28 @@ struct Slots{
    }
    measure();
   }
-  float lo=edge+used[1]+gap;
-  float start[4]={0,edge,clamp((w-used[2])/2,lo,max(lo,w-edge-used[3]-used[2]-gap)),w-edge-used[3]};
+  float inner=edge+(prefs.style<2?inset:0.f);
+  float lo=inner+used[1]+gap;
+  float start[4]={0,inner,clamp((w-used[2])/2,lo,max(lo,w-inner-used[3]-used[2]-gap)),w-inner-used[3]};
   if(!prefs.style)islands[count++]=rect(0,0,w,h);
   if(prefs.style==1)islands[count++]=rect(edge,0,w-2*edge,h);
-  if(prefs.style==2)for(int g=1;g<=3;g++)if(used[g]>0)islands[count++]=rect(start[g],0,used[g],h);
+  if(prefs.style==2)for(int g=1;g<=3;g++)if(used[g]>0){
+   islands[count++]=rect(start[g],0,used[g],h);
+   start[g]+=inset;
+  }
+  if(prefs.style==3)moduleInset=inset;
   for(int j=1;j<WCount;j++){
    int i=prefs.order[j],g=prefs.placement[i];if(!g)continue;
-   b[i]=rect(start[g],0,sizes[i],h);start[g]+=sizes[i]+gap;
-   if(prefs.style==3)islands[count++]=b[i];
+   b[i]=rect(start[g]+moduleInset,0,sizes[i],h);
+   if(prefs.style==3)islands[count++]=rect(start[g],0,sizes[i]+2*moduleInset,h);
+   start[g]+=sizes[i]+2*moduleInset+gap;
   }
   if(used[1]+used[2]+used[3]==0){
    fallback=true;
    if(count==0)islands[count++]=rect(w/2-22,0,44,h);
   }
  }
- int at(float x)const{for(int i=1;i<WCount;i++)if(width(b[i])>0&&inside(b[i],x,1))return i;return 0;}
+ int at(float x)const{for(int i=1;i<WCount;i++)if(width(b[i])>0&&x>=b[i].left-moduleInset&&x<b[i].right+moduleInset)return i;return 0;}
 };
 inline float stripRadius(){return prefs.style?min(top*.5f,float(prefs.radius)):0.f;}
 void shapePanel(Panel& p,const Slots& layout){

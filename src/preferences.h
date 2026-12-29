@@ -12,14 +12,14 @@ inline Canvas cv;
 inline float scale=1,ox=0,oy=0;
 inline int tab=0,focus=0,hover=-1,pressed=-1;
 inline bool keyboard=false,tracking=false;
-enum Field {Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,Style,Margin,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,Reset};
+enum Field {Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,Reset};
 struct Target {Box r;Field field;int choice,row;};
 inline std::vector<Target> targets;
 inline constexpr Field rows[7][13]={{Pages,Theme,Icon,Shade,Blur,Animation,Speed,Reset},{Pages,Height,TimeOnly,Date,Full,Stock,FrameLimit,Reset},{Pages,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Reset},{Pages,Theme,Reset},
- {Pages,Style,Surface,Margin,Spacing,Radius,AccentClock,Numbers,Reset},
+ {Pages,Style,Surface,Margin,Inset,Spacing,Radius,AccentClock,Numbers,Reset},
  {Pages,DockFinish,ShowDock,Icon,DockGap,DockRadius,DockPadding,TintDock,Indicators,DockMark,AppIcon,Reset},
  {Pages,Skin,PowerLook,PreviewPower,Reset}};
-inline int count(){return tab==0?8:tab==1?8:tab==2?13:tab==3?3:tab==6?5:tab==5?12:9;}
+inline int count(){return tab==0?8:tab==1?8:tab==2?13:tab==3?3:tab==6?5:tab==5?12:10;}
 struct Palette {unsigned bg,card,chips,fg,sub,accent,sky;};
 inline Palette colors(){auto t=palette();return {t.back,t.card,t.chips,t.ink,t.sub,t.accent,t.sky};}
 inline void title(HWND h){
@@ -88,6 +88,7 @@ inline void change(Field f,int n){
  case Style:prefs.style=n;break;
  case Surface:prefs.surface=n;break;
  case Margin:prefs.margin=n;break;
+ case Inset:prefs.inset=n;break;
  case Spacing:prefs.spacing=n;break;
  case Radius:prefs.radius=n;break;
  case DockGap:prefs.dockGap=n;break;
@@ -117,6 +118,7 @@ inline void step(Field f,int d,bool cycle=false){
  case Style:v=prefs.style;hi=3;break;
  case Surface:v=prefs.surface;hi=2;break;
  case Margin:v=prefs.margin;hi=12;by=3;break;
+ case Inset:v=prefs.inset;hi=12;by=3;break;
  case Spacing:v=prefs.spacing;hi=12;by=3;break;
  case Radius:v=prefs.radius;hi=20;by=4;break;
  case DockGap:v=prefs.dockGap;hi=24;by=12;break;

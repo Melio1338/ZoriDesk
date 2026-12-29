@@ -31,10 +31,10 @@ struct Less {
 struct Entry {
     // PIDLs are data, not COM interfaces. They can cross STA boundaries.
     std::vector<BYTE> pidl;
-    wstring model, target;
+    wstring model, target, arguments;
 };
 using Table = std::map<wstring, Entry, Less>;
-Table catalog, pins;
+Table catalog, pins, imported;
 using Index = std::map<wstring, wstring, Less>;
 Index byTarget, byPinTarget;
 std::mutex guard;
@@ -75,6 +75,7 @@ std::vector<App> enumerate(IShellItem* root, bool isPin) {
         Entry e;
         e.model = property(info.Get(), PKEY_AppUserModel_ID);
         e.target = property(info.Get(), PKEY_Link_TargetParsingPath);
+        if (!e.target.empty()) e.arguments = property(info.Get(), PKEY_Link_Arguments);
         wstring id;
         if (isPin) {
             id = display(item.Get(), SIGDN_FILESYSPATH);
@@ -245,6 +246,24 @@ std::wstring windowAppId(HWND hwnd) {
     return path.empty() && !model.empty() ? prefix + model : path;
 }
 
+// Preserve .lnk identity for launching. Read metadata once at pin/load time;
+// never invoke Resolve(), execute the target, or keep COM objects in the cache.
+void rememberShortcut(const App& a) {
+    if (a.id.size() < 5 || _wcsicmp(a.id.c_str()+a.id.size()-4,L".lnk")) return;
+    ComPtr<IShellLinkW> link;
+    ComPtr<IPersistFile> file;
+    if (FAILED(CoCreateInstance(CLSID_ShellLink,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&link))) ||
+        FAILED(link.As(&file)) || FAILED(file->Load(a.id.c_str(),STGM_READ))) return;
+    wchar_t target[4096]{},args[4096]{};
+    if (link->GetPath(target,ARRAYSIZE(target),nullptr,SLGP_RAWPATH)!=S_OK || !target[0] ||
+        FAILED(link->GetArguments(args,ARRAYSIZE(args))) || wcslen(args)>=ARRAYSIZE(args)-1) return;
+    Entry e;
+    e.target=target; e.arguments=args;
+    std::lock_guard<std::mutex> lock(guard);
+    if (imported.size()>=512 && !imported.count(a.id))return;
+    imported[a.id]=std::move(e);
+}
+
 bool sameApp(const App& a, const App& b) {
     if (a.id.empty() || b.id.empty()) return false;
     if (eq(a.id, b.id)) return true;
@@ -252,6 +271,13 @@ bool sameApp(const App& a, const App& b) {
     std::lock_guard<std::mutex> lock(guard);
     const Entry* x = lookupLocked(a.id);
     const Entry* y = lookupLocked(b.id);
+    const auto ix=imported.find(a.id),iy=imported.find(b.id);
+    if(ix!=imported.end() || iy!=imported.end()){
+        if(ix!=imported.end())x=&ix->second;
+        if(iy!=imported.end())y=&iy->second;
+        if(x && y){if(x->arguments!=y->arguments)return false;}
+        else if((x&&!x->arguments.empty())||(y&&!y->arguments.empty()))return false;
+    }
     if (x && y && !x->model.empty() && eq(x->model, y->model)) return true;
     const auto& tx = x ? x->target : a.id;
     return !tx.empty() && eq(tx, y ? y->target : b.id) && uniqueTargetLocked(tx);

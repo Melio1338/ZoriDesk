@@ -13,3 +13,4 @@ bool launchApp(const App&);
 std::wstring windowAppId(HWND);
 bool sameApp(const App&, const App&);
 HICON dockIcon(const App& app, int pixels); // caller owns the icon
+void rememberShortcut(const App&); // records shortcut metadata only, no resolution or launch

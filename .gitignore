@@ -17,3 +17,6 @@
 /tests/timer/testparts.h
 /dist/
 /tests/switcher/testparts.h
+
+/tests/taskaction/menus.inc
+!docs/images/*.png

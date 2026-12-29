@@ -37,9 +37,11 @@ void end(bool commit){
  }
 }
 bool preview(Win& v,float x){
- if(!live||!alive(v))return false;
+ if(!live)return false;
+ if(!alive(v)){release(v);return false;}
  if(!v.thumb){
   if(FAILED(DwmRegisterThumbnail(wnd,v.hwnd,&v.thumb)))return false;
+  v.lastRect={};
   if(FAILED(DwmQueryThumbnailSourceSize(v.thumb,&v.size))||v.size.cx<=0||v.size.cy<=0){release(v);return false;}
  }
  float k=min((pitch-32)/v.size.cx,112.f/v.size.cy);
@@ -48,7 +50,11 @@ bool preview(Win& v,float x){
  DWM_THUMBNAIL_PROPERTIES p{};
  p.dwFlags=DWM_TNP_VISIBLE|DWM_TNP_RECTDESTINATION;
  p.fVisible=TRUE;p.rcDestination={px(left),px(top),px(left+w),px(top+h)};
+ // Live thumbnails update their own content. Moving the selection highlight
+ // or loading an icon does not move the preview on the compositor.
+ if(EqualRect(&v.lastRect,&p.rcDestination))return true;
  if(FAILED(DwmUpdateThumbnailProperties(v.thumb,&p))){release(v);return false;}
+ v.lastRect=p.rcDestination;
  return true;
 }
 LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){

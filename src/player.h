@@ -5,6 +5,7 @@
 #include <endpointvolume.h>
 
 ComPtr<IAudioEndpointVolume> audioDevice();
+bool audioNotificationsActive();
 extern float level;
 extern bool muted;
 PCWSTR soundSymbol();
@@ -33,21 +34,29 @@ inline void reflectVolume(){
  }
 }
 inline void readVolume(){
- output=audioDevice();
+ auto latest=audioDevice();
+ // A drag must never continue on a newly connected speaker.
+ if(pressed>=4&&latest.Get()!=output.Get()){
+  pressed=-1;
+  if(GetCapture()==window)ReleaseCapture();
+ }
+ output=std::move(latest);
  float v=0;BOOL mute=FALSE;
  if(output&&SUCCEEDED(output->GetMasterVolumeLevelScalar(&v))&&SUCCEEDED(output->GetMute(&mute))){
   if(level!=v||::muted!=(mute!=FALSE)){level=v;::muted=mute!=FALSE;syncPanels();}
  }else output.Reset();
+ if(output&&audioNotificationsActive())KillTimer(window,audioTimer);
+ else SetTimer(window,audioTimer,1100,nullptr);
  reflectVolume();
 }
-inline void changeVolume(int percent,bool toggle=false){
+inline void changeVolume(int percent,bool toggle=false,bool allowUnmute=true){
  if(!output)return;
  float v=std::clamp(percent,0,100)/100.f;
  if(!toggle&&v!=level){
   if(FAILED(output->SetMasterVolumeLevelScalar(v,nullptr))){readVolume();return;}
   level=v;
  }
- if(toggle||(::muted&&v>0)){
+ if(toggle||(allowUnmute&&::muted&&v>0)){
   if(FAILED(output->SetMute(!::muted,nullptr))){syncPanels();readVolume();return;}
   ::muted=!::muted;
  }
@@ -155,11 +164,11 @@ inline LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_MOUSEWHEEL){
   wheel+=GET_WHEEL_DELTA_WPARAM(w);
   int steps=wheel/WHEEL_DELTA;wheel%=WHEEL_DELTA;
-  if(steps)changeVolume(int(lround(level*100))+steps*2);
+  if(steps)changeVolume(int(lround(level*100))+steps*2,false,steps>0);
   return 0;
  }
  if(m==WM_KEYDOWN&&(w==VK_UP||w==VK_DOWN||w=='M')){
-  if(w!='M'||!(l&(1LL<<30)))changeVolume(int(lround(level*100))+(w==VK_UP?2:-2),w=='M');
+  if(w!='M'||!(l&(1LL<<30)))changeVolume(int(lround(level*100))+(w==VK_UP?2:-2),w=='M',w==VK_UP);
   return 0;
  }
  if(m==WM_TIMER&&w==entrance){
@@ -220,7 +229,7 @@ inline void show(POINT anchor){
  HRGN region=CreateRoundRectRgn(0,0,w+1,h+1,radius,radius);
  if(region&&!SetWindowRgn(window,region,FALSE))DeleteObject(region);
  state=ZoriDeskMedia::snapshot();hot=pressed=-1;
- wheel=0;readVolume();SetTimer(window,audioTimer,1100,nullptr);
+ wheel=0;readVolume();
  BOOL allow=TRUE;SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&allow,0);
  started=GetTickCount64();
  reveal=allow&&prefs.animations&&SetTimer(window,entrance,12,nullptr)?0.f:1.f;

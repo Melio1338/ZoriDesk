@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 232" width="1200" height="232" role="img" aria-label="ZoriDesk • Windows 11 x64">
+<defs>
+ <linearGradient id="bg" x2="1" y2=".25"><stop stop-color="#0e1224"/><stop offset=".6" stop-color="#252655"/><stop offset="1" stop-color="#453583"/></linearGradient>
+ <linearGradient id="sun" x2=".75" y2="1"><stop stop-color="#95edff"/><stop offset="1" stop-color="#8585ff"/></linearGradient>
+</defs>
+<rect width="1200" height="232" rx="30" fill="url(#bg)"/>
+<g fill="#eef4ff"><rect x="72" y="59" width="51" height="114" rx="14"/><rect x="133" y="59" width="64" height="46" rx="14"/></g>
+<path d="M133 159a32 32 0 0 1 64 0v2q0 12-12 12h-40q-12 0-12-12z" fill="url(#sun)"/>
+<g font-family="Segoe UI, DejaVu Sans, sans-serif"><text x="244" y="131" font-size="83" font-weight="700" fill="#fafaff" letter-spacing="-3">ZoriDesk</text>
+<text x="250" y="175" fill="#bdcaff" font-size="20" letter-spacing="4">WINDOWS 11   /   x64</text></g>
+<g fill="none" stroke="#c9c7ff" stroke-opacity=".27" stroke-width="2"><circle cx="993" cy="273" r="238"/><circle cx="993" cy="273" r="202"/><circle cx="993" cy="273" r="166"/></g>
+<circle cx="993" cy="273" r="130" fill="url(#sun)"/>
+<rect x="874" y="75" width="238" height="64" rx="32" fill="#10142f"/><g fill="#a5b5ff"><circle cx="912" cy="107" r="9"/><rect x="943" y="98" width="78" height="18" rx="9" fill="url(#sun)"/><circle cx="1046" cy="107" r="9"/><circle cx="1076" cy="107" r="9"/></g></svg>

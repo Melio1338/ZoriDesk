@@ -4,7 +4,8 @@
 // A small, on-demand quick settings flyout. The system controls the devices.
 HWND fly;
 Canvas qc;
-int hoverQuick=-1;
+int hoverQuick=-1,pressQuick=-1;
+bool audioNotificationsActive(){return AudioWatch::endpoint.Get()!=nullptr;}
 bool sliding=false,online=true,muted=false;
 float level=.75f;
 ComPtr<IAudioEndpointVolume> sliderDevice;
@@ -48,7 +49,7 @@ void quick(){
  SetWindowPos(fly,HWND_TOPMOST,b.right-390,b.top+38,378,264,SWP_NOACTIVATE);
  float s=GetDpiForWindow(fly)/96.f;
  int w=int(378*s),h=int(268*s);
- status();hoverQuick=-1;
+ status();hoverQuick=pressQuick=-1;
  auto region=CreateRoundRectRgn(0,0,w+1,h+1,int(2*skinRadius(27)*s),int(2*skinRadius(27)*s));
  if(region&&!SetWindowRgn(fly,region,TRUE))DeleteObject(region);
  SetWindowPos(fly,HWND_TOPMOST,clamp(int(p.x)-w/2,int(b.left+10*s),max(int(b.left+10*s),int(b.right-w-10*s))),b.top+int((top+stripMargin()+7)*s),w,h,SWP_SHOWWINDOW);
@@ -85,7 +86,14 @@ LRESULT CALLBACK quickProc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_PAINT){PAINTSTRUCT ps;BeginPaint(h,&ps);if(IsWindowVisible(h))drawQuick();EndPaint(h,&ps);return 0;}
  if(m==WM_ERASEBKGND)return 1;
  if(m==WM_CLOSE||m==WM_ACTIVATE&&LOWORD(w)==WA_INACTIVE||m==WM_KEYDOWN&&w==VK_ESCAPE){dismissQuick();return 0;}
- if(m==WM_CAPTURECHANGED){sliding=false;sliderDevice.Reset();}
+ if(m==WM_CAPTURECHANGED||m==WM_CANCELMODE){
+  bool wasSliding=sliding;
+  pressQuick=-1;sliding=false;sliderDevice.Reset();
+  if(wasSliding)syncPanels();
+  if(m==WM_CANCELMODE&&GetCapture()==h)ReleaseCapture();
+  return 0;
+ }
+ if(m==WM_MOUSELEAVE){hoverQuick=-1;InvalidateRect(h,nullptr,FALSE);return 0;}
   if(m==WM_MOUSEWHEEL){volumeWheel(GET_WHEEL_DELTA_WPARAM(w));return 0;}
  if(m==WM_MOUSEMOVE||m==WM_LBUTTONDOWN||m==WM_LBUTTONUP){
   float x=GET_X_LPARAM(l)/qc.s,y=GET_Y_LPARAM(l)/qc.s;int t=inside(rect(232,15,37,37),x,y)?8:-1;
@@ -93,15 +101,28 @@ LRESULT CALLBACK quickProc(HWND h,UINT m,WPARAM w,LPARAM l){
   for(int i=0;i<4;i++)if(inside(rect(17.f+(i%2)*177,121.f+(i/2)*67,167,57),x,y))t=4+i;
   if(inside(rect(13,68,40,40),x,y))t=2;
   if(inside(rect(53,67,263,41),x,y))t=3;
-  if(hoverQuick!=t){hoverQuick=t;InvalidateRect(h,nullptr,FALSE);}
-  if(m==WM_LBUTTONDOWN&&t==3){sliderDevice=audioDevice();sliding=true;SetCapture(h);}
+  if(hoverQuick!=t){
+   hoverQuick=t;InvalidateRect(h,nullptr,FALSE);
+   if(t>=0){TRACKMOUSEEVENT request{sizeof request,TME_LEAVE,h,0};TrackMouseEvent(&request);}
+  }
+  if(m==WM_LBUTTONDOWN&&t>=0){
+   pressQuick=t;SetCapture(h);
+   if(GetCapture()!=h){pressQuick=-1;return 0;}
+   if(t==3){sliderDevice=audioDevice();sliding=true;}
+  }
   if(sliding){
    auto d=sliderDevice;float next=clamp((x-61)/247.f,0.f,1.f);
    if(d&&next!=level&&SUCCEEDED(d->SetMasterVolumeLevelScalar(next,nullptr))){
     level=next;
     if(muted&&level>0&&SUCCEEDED(d->SetMute(FALSE,nullptr)))muted=false;
    }
-   if(m==WM_LBUTTONUP){sliding=false;ReleaseCapture();syncPanels();}InvalidateRect(h,nullptr,FALSE);return 0;
+   if(m==WM_LBUTTONUP&&GetCapture()==h)ReleaseCapture();
+   InvalidateRect(h,nullptr,FALSE);return 0;
+  }
+  if(m==WM_LBUTTONUP){
+   bool click=t>=0&&pressQuick==t&&GetCapture()==h;
+   if(GetCapture()==h)ReleaseCapture();
+   if(!click)return 0;
   }
   if(m==WM_LBUTTONUP&&t==2){
    auto d=audioDevice();if(d&&SUCCEEDED(d->SetMute(!muted,nullptr)))muted=!muted;

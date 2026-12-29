@@ -20,27 +20,28 @@ if(tab==4){
  }
  group(173,337);
  auto setting=[&](int idx,PCWSTR label){
-  float y=173+(idx-2)*56.f;
+  float y=173+(idx-2)*48.f;
   if(idx!=2)cv.fill(rect(42,y,532,1),0,p.fg,.1f);
-  auto f=rows[4][idx];Box field=rect(28,y+3,564,50);
+  auto f=rows[4][idx];Box field=rect(28,y+3,564,42);
   ring(field,idx);
   if(auto sw=toggle(f)){
    if(add(field,f,-1,idx))cv.fill(field,9,p.fg,.05f);
-   cv.fill(rect(531,y+15,47,26),13,*sw?p.accent:(lightTheme()?0xb4b4b4:0x66646a));
-   cv.fill(rect(*sw?555.f:534.f,y+18,20,20),10,0xffffff);
+   cv.fill(rect(531,y+11,47,26),13,*sw?p.accent:(lightTheme()?0xb4b4b4:0x66646a));
+   cv.fill(rect(*sw?555.f:534.f,y+14,20,20),10,0xffffff);
   }
-  cv.text(label,rect(43,y,246,56),14,p.fg,true,true);
+  cv.text(label,rect(43,y,246,48),14,p.fg,true,true);
   return y;
  };
  float y=setting(2,L"Цвет панели");
  PCWSTR tones[]={L"Базовый",L"Мягкий",L"Оттенок"};
- cv.fill(rect(286,y+8,292,40),11,p.chips);
- for(int j=0;j<3;j++)pill(rect(289+j*95.f,y+11,95,34),Surface,j,2,tones[j],prefs.surface==j);
- segments(3,setting(3,L"От края экрана")-4,0,3,12,prefs.margin,false);
- segments(4,setting(4,L"Между виджетами")-4,0,3,12,prefs.spacing,false);
- segments(5,setting(5,L"Скругление")-4,0,4,20,prefs.radius,false);
- setting(6,L"Выделять часы цветом");
- setting(7,L"Номера рабочих столов");
+ cv.fill(rect(286,y+4,292,40),11,p.chips);
+ for(int j=0;j<3;j++)pill(rect(289+j*95.f,y+7,95,34),Surface,j,2,tones[j],prefs.surface==j);
+ segments(3,setting(3,L"От края экрана")-8,0,3,12,prefs.margin,false);
+ segments(4,setting(4,L"Внутренний отступ, пикс.")-8,0,3,12,prefs.inset,false);
+ segments(5,setting(5,L"Между виджетами")-8,0,3,12,prefs.spacing,false);
+ segments(6,setting(6,L"Скругление")-8,0,4,20,prefs.radius,false);
+ setting(7,L"Выделять часы цветом");
+ setting(8,L"Номера рабочих столов");
  if(!prefs.style)cv.text(L"У сплошной панели нет внешних отступов и скругления",rect(25,509,570,24),12,p.sub);
 }else{
  for(int j=0;j<5;j++){

@@ -16,7 +16,7 @@ struct Preferences {
  int dockFinish=0,dockMark=0;
  int theme=0,icon=48,panel=32,speed=100,dim=46;
  int dockGap=12,dockRadius=26,dockPadding=20;
- int style=0,margin=6,spacing=6,radius=16,surface=0,frameLimit=0;
+ int style=0,margin=6,spacing=6,inset=6,radius=16,surface=0,frameLimit=0;
  bool tintedDock=false,accentClock=false,numbers=false,timeOnly=false;
  bool animations=true,blur=true,fullscreen=true,indicators=true,clockDay=true,resident=true,stock=false;
 };
@@ -84,7 +84,7 @@ inline constexpr Geometry profiles[]={
 inline void defaultsFor(Preferences& p,int idx){
  auto g=profiles[idx];p.panel=g.panel;p.style=g.style;p.margin=g.margin;p.spacing=g.spacing;
  p.radius=g.radius;p.surface=g.surface;p.icon=g.icon;p.dockGap=g.gap;p.dockRadius=g.corner;
- p.dockFinish=0;p.dockMark=0;
+ p.dockFinish=0;p.dockMark=0;p.inset=6;
  p.dockPadding=g.padding;p.tintedDock=g.tint;p.numbers=g.numbers;p.accentClock=g.clock;
 }
 inline bool settingsIO(bool save,int switchTo=-1){
@@ -118,6 +118,7 @@ inline bool settingsIO(bool save,int switchTo=-1){
  p.style=shape(L"PanelStyle",p.style,0,3);
  p.margin=shape(L"PanelMargin",p.margin,0,12,3);
  p.spacing=shape(L"PanelSpacing",p.spacing,0,12,3);
+ p.inset=shape(L"PanelInset",p.inset,0,12,3);
  p.radius=shape(L"PanelRadius",p.radius,0,20,4);
  p.surface=shape(L"PanelSurface",p.surface,0,2);
  p.tintedDock=shape(L"TintedDock",p.tintedDock,0,1)!=0;

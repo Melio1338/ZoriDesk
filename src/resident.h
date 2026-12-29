@@ -88,7 +88,11 @@ void update(bool scan,bool force){
  InvalidateRect(wnd,nullptr,FALSE);
 }
 void refresh(bool scan){update(scan,true);}
+#include "drop.h"
 LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_CREATE){DragAcceptFiles(h,TRUE);return 0;}
+ if(m==WM_DROPFILES){FilePins::drop(reinterpret_cast<HDROP>(w));return 0;}
+ if(m==FilePins::pick){FilePins::choose();return 0;}
  if(m==WM_TIMER&&w==DockPreview::delay){KillTimer(h,w);DockPreview::show();return 0;}
  if(m==WM_DESTROY||(m==WM_SHOWWINDOW&&!w)||m==WM_LBUTTONDOWN||m==WM_RBUTTONDOWN)DockPreview::dismiss();
  if(m==WM_CAPTURECHANGED||m==WM_CANCELMODE||m==WM_DESTROY||m==WM_KILLFOCUS||
@@ -110,7 +114,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   cancelDrag(h);
   if(move){
    auto a=pins[i];pins.erase(pins.begin()+i);pins.insert(pins.begin()+j,a);
-   savePins();buildDock();refresh(true);
+   if(!savePins())loadPins();buildDock();refresh(true);
   }
   return 0;
  }
@@ -190,17 +194,22 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  }
  if(m==WM_LBUTTONUP||m==WM_RBUTTONUP){
   int i=at(GET_X_LPARAM(l)/c.s);
-  if(i<0)return 0;
+  if(i<0){if(m==WM_RBUTTONUP){POINT pt{};GetCursorPos(&pt);if(menu(h,{{7,L"Закрепить из файла…"}},pt)==7)FilePins::choose();}return 0;}
   if(i==int(dock.size())){if(m==WM_RBUTTONUP)Launcher::choose(h,c);else post(Grid);return 0;}
   auto a=dock[i];auto target=running[i];
   if(m==WM_RBUTTONUP){
    POINT p;GetCursorPos(&p);
    vector<pair<int,wstring>> items={{1,L"Новое окно"},{2,indexOf(pins,a)<0?L"Закрепить в доке":L"Открепить от дока"},{4,L"Настройки ZoriDesk…"}};
+   items.push_back({7,L"Закрепить из файла…"});
    if(IsWindow(target)){items.push_back({0,L""});items.push_back({3,L"Закрыть окно"});}
+   TaskAction task(target);
+   if(task.available())items.push_back({8,L"Завершить задачу…"});
    int choice=menu(h,items,p);
+   if(choice==8)task.ask(h,p);
+   if(choice==7){FilePins::choose();return 0;}
    if(choice==1)launchApp(a);
    if(choice==2){togglePin(a);c.clearImages();trimIcons(true);refresh(true);}
-   if(choice==3&&IsWindow(target))PostMessage(target,WM_CLOSE,0,0);
+   if(choice==3&&task.sameWindow())PostMessage(target,WM_CLOSE,0,0);
    if(choice==4)post(PreferencesPage);
   }else if(IsWindow(target)&&!(GetKeyState(VK_CONTROL)&0x8000)){
    if(GetForegroundWindow()==target&&!IsIconic(target))ShowWindowAsync(target,SW_MINIMIZE);
@@ -211,4 +220,3 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  return DefWindowProc(h,m,w,l);
 }
 }
-

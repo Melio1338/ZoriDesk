@@ -3,7 +3,7 @@ namespace Popup {
 PCWSTR symbolFor(const wstring& text){
  struct Mark{PCWSTR key,icon;};
  static constexpr Mark marks[]={
- {L"Закрыть",L"\uE711"},{L"Выйти",L"\uE7E8"},{L"Питание",L"\uE7E8"},{L"Вернуть панель",L"\uE7E8"},
+ {L"Завершить",L"\uE711"},{L"Закрыть",L"\uE711"},{L"Выйти",L"\uE7E8"},{L"Питание",L"\uE7E8"},{L"Вернуть панель",L"\uE7E8"},
  {L"Откреп",L"\uE77A"},{L"Закреп",L"\uE718"},{L"Настрой",L"\uE713"},{L"Параметры",L"\uE713"},
  {L"Заблок",L"\uE72E"},{L"Перемещать",L"\uE785"},{L"Темы",L"\uE790"},{L"Стиль",L"\uE790"},
  {L"Календарь",L"\uE787"},{L"Обзор",L"\uE7F4"},{L"Виджеты",L"\uE8A9"},{L"Приложения",L"\uE80A"},
@@ -23,7 +23,14 @@ struct State {
  int hot=-1,first=0,limit=0,result=0,down=-1;
  bool done=false;
  float y(int i){float a=heading.empty()?7.f:graph?148.f:74.f;for(int k=first;k<i;k++)a+=items[k].first?36:9;return a;}
- int at(float py){for(int i=first;i<limit;i++)if(items[i].first&&py>=y(i)&&py<y(i)+36)return i;return -1;}
+ int at(float py){
+  float top=y(first);
+  for(int i=first;i<limit;i++){
+   if(items[i].first&&py>=top&&py<top+36)return i;
+   top+=items[i].first?36:9;
+  }
+  return -1;
+ }
 };
 LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_NCCREATE)SetWindowLongPtr(h,GWLP_USERDATA,(LONG_PTR)((CREATESTRUCT*)l)->lpCreateParams);
@@ -57,7 +64,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     float y=s->y(i);if(y+32>c.h&&a[i].first)break;s->limit=i+1;
     if(!a[i].first){c.fill(rect(17,y+4,c.w-34,1),0,t.ink,.13f);continue;}
     auto& label=a[i].second;
-    bool danger=label.find(L"Закрыть")==0||label.find(L"Выйти")==0||label.find(L"Сбросить")==0||label.find(L"Расформировать")==0||label.find(L"Вернуть панель")==0;
+    bool danger=label.find(L"Завершить")==0||label.find(L"Закрыть")==0||label.find(L"Выйти")==0||label.find(L"Сбросить")==0||label.find(L"Расформировать")==0||label.find(L"Вернуть панель")==0;
     auto fg=danger?(t.light?0xb32039:0xff9393):t.ink;
     if(s->hot==i)c.fill(rect(7,y+1,c.w-14,34),skinRadius(9),danger?fg:t.accent,.18f);
     c.glyph(symbolFor(label),rect(13,y,28,36),14,danger?fg:s->hot==i?t.accent:t.sub);
@@ -69,13 +76,16 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   EndPaint(h,&ps);return 0;
  }
  if(m==WM_TIMER&&w==1){InvalidateRect(h,nullptr,FALSE);return 0;}
- if(m==WM_CLOSE||m==WM_ACTIVATE&&LOWORD(w)==WA_INACTIVE){s->done=true;return 0;}
+ if(m==WM_CLOSE||m==WM_CANCELMODE||m==WM_DESTROY||(m==WM_ACTIVATE&&LOWORD(w)==WA_INACTIVE)){s->done=true;return 0;}
+ if(m==WM_CAPTURECHANGED){s->down=-1;return 0;}
+ if(m==WM_MOUSELEAVE){s->hot=-1;InvalidateRect(h,nullptr,FALSE);return 0;}
  if(m==WM_KEYDOWN){
   if(w==VK_ESCAPE)s->done=true;
   if(w==VK_RETURN&&s->hot>=0){s->result=a[s->hot].first;s->done=true;}
-  if(w==VK_UP||w==VK_DOWN){
-   int n=int(a.size()),j=s->hot<0?(w==VK_UP?0:-1):s->hot;
-   for(int k=0;k<n;k++){j=(j+(w==VK_UP?-1:1)+n)%n;if(a[j].first)break;}
+  if(w==VK_UP||w==VK_DOWN||w==VK_HOME||w==VK_END){
+   bool backward=w==VK_UP||w==VK_END;
+   int n=int(a.size()),j=(w==VK_HOME||w==VK_END||s->hot<0)?(backward?0:-1):s->hot;
+   for(int k=0;k<n;k++){j=(j+(backward?-1:1)+n)%n;if(a[j].first)break;}
    s->hot=j;if(j<s->first||j>=s->limit)s->first=max(0,j-3);
    InvalidateRect(h,nullptr,FALSE);
   }
@@ -84,14 +94,22 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_MOUSEWHEEL){
   if(GET_WHEEL_DELTA_WPARAM(w)>0)s->first=max(0,s->first-3);
   else if(s->limit<int(a.size()))s->first+=min(3,int(a.size())-1-s->first);
-  s->hot=-1;InvalidateRect(h,nullptr,FALSE);return 0;
+  s->hot=s->down=-1;InvalidateRect(h,nullptr,FALSE);return 0;
  }
  if(m==WM_MOUSEMOVE||m==WM_LBUTTONDOWN||m==WM_LBUTTONUP||m==WM_RBUTTONDOWN){
-  int i=s->at(GET_Y_LPARAM(l)/s->c.s);
-  if(m==WM_LBUTTONDOWN)s->down=i;
-  if(m==WM_LBUTTONUP&&i>=0&&s->down==i){s->result=a[i].first;s->done=true;}
+  float x=GET_X_LPARAM(l)/s->c.s;
+  int i=x>=0&&x<s->c.w?s->at(GET_Y_LPARAM(l)/s->c.s):-1;
+  if(m==WM_LBUTTONDOWN&&i>=0){s->down=i;SetCapture(h);}
+  if(m==WM_LBUTTONUP){
+   bool click=i>=0&&s->down==i&&GetCapture()==h;
+   s->down=-1;if(GetCapture()==h)ReleaseCapture();
+   if(click){s->result=a[i].first;s->done=true;}
+  }
   if(m==WM_RBUTTONDOWN)s->done=true;
-  if(i!=s->hot){s->hot=i;InvalidateRect(h,nullptr,FALSE);}
+  if(i!=s->hot){
+   s->hot=i;InvalidateRect(h,nullptr,FALSE);
+   if(i>=0){TRACKMOUSEEVENT track{sizeof track,TME_LEAVE,h,0};TrackMouseEvent(&track);}
+  }
   return 0;
  }
  return DefWindowProc(h,m,w,l);
@@ -122,8 +140,11 @@ int panelMenu(HWND owner,vector<pair<int,wstring>> items,POINT p,wstring heading
   TranslateMessage(&msg);DispatchMessage(&msg);
  }
  bool restore=GetForegroundWindow()==h;
- if(graph)KillTimer(h,1);
- DestroyWindow(h);menuActive=false;
+ if(IsWindow(h)){
+  if(graph)KillTimer(h,1);
+  DestroyWindow(h);
+ }
+ menuActive=false;
  if(owner==ov&&opened){if(restore)SetForegroundWindow(ov);else SetTimer(ov,2,150,nullptr);}
  return state.result;
 }
