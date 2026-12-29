@@ -16,3 +16,4 @@
 *.yml
 /tests/timer/testparts.h
 /dist/
+/tests/switcher/testparts.h

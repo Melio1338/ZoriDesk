@@ -1,0 +1,113 @@
+#include <windows.h>
+#include <cstdint>
+#include <string>
+#include <map>
+#include <set>
+#include <vector>
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+using namespace std;
+struct App{wstring name,id;};
+struct Win{HWND hwnd;App app;wstring title;void*thumb{};SIZE size{};RECT start{};DWORD pid{},tid{};};
+struct Canvas{float w=1000;void release(){}};
+struct Desk{int count(){return 1;}bool here(HWND h){return h!=HWND(10);}}desks;
+bool menuActive=false,opened=false,dragging=false;
+HWND control=nullptr,ov=HWND(99),activated=nullptr,restored=nullptr;
+int pressed=0,builds=0,toggles=0;
+vector<Win> wins;vector<int> hits;vector<int> command;
+set<int> heldKeys;
+DWORD ownerPid=20;
+int titleReads=0;bool visible=true;
+void unreg(){}
+void buildDock(){++builds;}
+wstring cachedId(HWND,DWORD,DWORD){return L"C:\\Apps\\Terminal.exe";}
+constexpr int Toggle=1;
+void post(int i){assert(i==Toggle);toggles++;}
+#define EnumWindows enumMock
+template<class F> void enumMock(F f,LPARAM p){f(HWND(10),p);f(HWND(20),p); }
+#define IsWindowVisible(h) (visible && (h))
+#define GetShellWindow() nullptr
+#undef GetWindowLongPtr
+#define GetWindowLongPtr(h,m) 0
+#define GetWindow(h,m) nullptr
+#define GetWindowThreadProcessId(h,p) (*(p)=ownerPid,35u)
+#define GetCurrentProcessId() 23
+#undef GetWindowText
+#define GetWindowText(h,t,n) (++titleReads,wcscpy_s((t),(n),L"Папка — Документы"),1)
+#define DwmGetWindowAttribute(...) ((void)0)
+#define GetWindowRect(h,r) (*(r)=RECT{0,0,600,400},true)
+#define IsIconic(h) true
+#define DwmRegisterThumbnail(...) E_FAIL
+#define DwmQueryThumbnailSourceSize(...) ((void)0)
+#define GetDpiForWindow(h) 96
+#define IntersectRect(...) false
+#define rect(...) RECT{}
+#define DestroyWindow(...) ((void)0)
+#define KillTimer(...) ((void)0)
+#define trimIcons(...) ((void)0)
+#define ShowWindowAsync(h,n) (restored=h)
+#define GetLastActivePopup(h) HWND(0)
+#define IsWindowEnabled(h) true
+#define SetForegroundWindow(h) (activated=h)
+#undef PostMessage
+#define PostMessage(h,m,w,l) (command.push_back(int(w)),true)
+#define GetAsyncKeyState(vk) (heldKeys.count(vk)?0x8000:0)
+#define CallNextHookEx(...) 0
+#define SendInput(...) 3
+#define MonitorFromWindow(h,f) HMONITOR(((ULONG_PTR)(h)%4)+1)
+#define DwmUnregisterThumbnail(...) ((void)0)
+#include "testparts.h"
+int fire(int vk,bool up=false){
+ KBDLLHOOKSTRUCT e{};e.vkCode=vk;
+ auto r=keys(0,up?WM_KEYUP:WM_KEYDOWN,LPARAM(&e));
+ if(up)heldKeys.erase(vk);else heldKeys.insert(vk);
+ return int(r);
+}
+int main(){
+ using namespace Switcher;
+for(int i=1;i<=4;i++){
+ monitor=HMONITOR(INT_PTR(i));
+ vector<Win> windows(24);
+ for(int k=0;k<24;k++)windows[k].hwnd=HWND(INT_PTR(k+1));
+ windows.erase(remove_if(windows.begin(),windows.end(),[](const Win& v){return !onScreen(v.hwnd);}),windows.end());
+ assert(windows.size()==6);
+ for(auto& v:windows)assert(int((ULONG_PTR)v.hwnd%4)+1==i);
+}
+monitor=nullptr;
+ titleReads=0;
+ refreshWindows(&list,HMONITOR(2));
+ assert(list.empty()&&titleReads==0);
+ refreshWindows(&list,HMONITOR(1));
+ assert(list.size()==1&&list[0].hwnd==HWND(20)&&titleReads==1);
+ hits={5};pressed=1;dragging=true;wins.resize(2);
+ refreshWindows(&list);
+ assert(wins.size()==2&&hits.size()==1&&pressed==1&&dragging&&builds==0);
+ assert(list.size()==1&&list[0].title==L"Папка — Документы"&&list[0].app.name==L"Terminal");
+ assert(list[0].hwnd==HWND(20)&&alive(list[0]));
+ ownerPid=100;assert(!alive(list[0]));wnd=HWND(40);end(true);assert(!activated);
+ ownerPid=20;refreshWindows(&list);wnd=HWND(40);end(true);assert(activated==HWND(20)&&restored==activated);
+ activated=nullptr;refreshWindows(&list);wnd=HWND(40);end(false);assert(!activated);
+ for(int n=1;n<300;n++){
+  assert(advance(-1,n,1)==0&&advance(0,n,-1)==n-1);
+  list.resize(n);slots=min(n,8);
+  for(pos=0;pos<n;pos++){
+   assert(advance(advance(pos,n,1),n,-1)==pos);
+   assert(firstSlot()<=pos&&firstSlot()+slots>pos&&firstSlot()+slots<=n);
+  }
+ }
+ assert(advance(0,0,-1)==-1);
+ fire(VK_LWIN);fire('E');fire('E',true);fire(VK_LWIN,true);assert(!toggles);
+ fire(VK_LWIN);assert(fire(VK_TAB)==1);fire(VK_TAB);fire(VK_TAB,true);fire(VK_LWIN,true);assert(toggles==1);
+ fire(VK_LWIN);fire(VK_LWIN,true);assert(toggles==2);
+ menuActive=true;fire(VK_MENU);assert(fire(VK_TAB)==0);fire(VK_TAB,true);fire(VK_MENU,true);assert(command.empty());menuActive=false;
+ fire(VK_MENU);fire(VK_TAB);fire(VK_TAB,true);fire(VK_SHIFT);fire(VK_TAB);fire(VK_TAB,true);fire(VK_SHIFT,true);fire(VK_MENU,true);
+ assert((command==vector<int>{1,-1,0}));command.clear();
+ fire(VK_MENU);fire(VK_TAB);fire(VK_TAB,true);assert(fire(VK_ESCAPE)==1);assert(fire(VK_ESCAPE,true)==1);fire(VK_MENU,true);
+ assert((command==vector<int>{1,2}));command.clear();
+ fire(VK_CONTROL);fire(VK_MENU);assert(!fire(VK_TAB));fire(VK_TAB,true);fire(VK_MENU,true);fire(VK_CONTROL,true);assert(command.empty());
+ puts("PASS: title, isolated snapshot, stale handles, restore, cancel, wrapping, Win+Tab, Win+E, Alt+Tab, reverse, Ctrl+Alt+Tab, Escape, native menu fallback.");
+}
+
+
+
