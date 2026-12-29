@@ -20,3 +20,5 @@
 
 /tests/taskaction/menus.inc
 !docs/images/*.png
+/tests/activation/activate.inc
+/tests/coverage/edges.inc
