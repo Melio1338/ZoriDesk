@@ -1,0 +1,142 @@
+#pragma once
+namespace Switcher{
+constexpr UINT msg=WM_APP+88;
+HWND wnd{};
+Canvas c;
+vector<Win> list;
+int pos=0,slots=1;
+HMONITOR monitor{};
+float pitch=238;
+bool live=false;
+float originX(){return (c.w-slots*pitch+8)*.5f;}
+void release(Win& v){if(v.thumb){DwmUnregisterThumbnail(v.thumb);v.thumb=nullptr;}}
+bool onScreen(HWND h){return !monitor||MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST)==monitor;}
+bool alive(const Win& item){
+ DWORD pid=0;
+ return IsWindowVisible(item.hwnd)&&onScreen(item.hwnd)&&GetWindowThreadProcessId(item.hwnd,&pid)==item.tid&&pid==item.pid;
+}
+int advance(int origin,int count,int dir){
+ return count<=0?-1:(origin+dir+count)%count;
+}
+int firstSlot(){return clamp(pos-slots/2,0,int(list.size())-slots);}
+void end(bool commit){
+ if(!wnd)return;
+ for(auto& v:list)release(v);
+ live=false;
+ Win target{};
+ if(commit&&pos>=0&&pos<int(list.size()))target=move(list[pos]);
+ auto old=wnd;wnd=nullptr;KillTimer(old,1);
+ DestroyWindow(old);c.release();list.clear();pos=0;
+ if(!opened)trimIcons(true);
+ if(target.hwnd&&alive(target)&&desks.here(target.hwnd)){
+  if(IsIconic(target.hwnd))ShowWindowAsync(target.hwnd,SW_RESTORE);
+  // A modal prompt can disable the owner. Select its visible popup.
+  auto popup=GetLastActivePopup(target.hwnd);
+  auto dest=!IsWindowEnabled(target.hwnd)&&IsWindowVisible(popup)?popup:target.hwnd;
+  SetForegroundWindow(dest);
+ }
+}
+bool preview(Win& v,float x){
+ if(!live||!alive(v))return false;
+ if(!v.thumb){
+  if(FAILED(DwmRegisterThumbnail(wnd,v.hwnd,&v.thumb)))return false;
+  if(FAILED(DwmQueryThumbnailSourceSize(v.thumb,&v.size))||v.size.cx<=0||v.size.cy<=0){release(v);return false;}
+ }
+ float k=min((pitch-32)/v.size.cx,112.f/v.size.cy);
+ float w=k*v.size.cx,h=k*v.size.cy,left=x+(pitch-8-w)*.5f,top=81-h*.5f;
+ auto px=[](float a){return LONG(lround(a*c.s));};
+ DWM_THUMBNAIL_PROPERTIES p{};
+ p.dwFlags=DWM_TNP_VISIBLE|DWM_TNP_RECTDESTINATION;
+ p.fVisible=TRUE;p.rcDestination={px(left),px(top),px(left+w),px(top+h)};
+ if(FAILED(DwmUpdateThumbnailProperties(v.thumb,&p))){release(v);return false;}
+ return true;
+}
+LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_ERASEBKGND)return 1;
+ if(m==WM_CLOSE){if(h==wnd)end(false);return 0;}
+ if(m==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+ if(m==WM_LBUTTONUP&&h==wnd){
+  float x=GET_X_LPARAM(l)/c.s-originX(),y=GET_Y_LPARAM(l)/c.s-15;
+  if(x>=0&&x<slots*pitch&&fmodf(x,pitch)<pitch-8&&y>=0&&y<182&&pos>=0&&pos<int(list.size())){
+   pos=firstSlot()+int(x/pitch);end(true);
+  }
+  return 0;
+ }
+ if(m==WM_TIMER&&h==wnd&&w==1){
+  if(!(GetAsyncKeyState(VK_MENU)&0x8000)){end(true);return 0;}
+  if(!live){live=true;InvalidateRect(h,nullptr,FALSE);}
+  int before=int(list.size());
+  for(int i=before-1;i>=0;i--)if(!alive(list[i])){
+   release(list[i]);list.erase(list.begin()+i);
+   if(i<pos)--pos;
+  }
+  if(list.empty()){end(false);return 0;}
+  if(int(list.size())!=before){
+   pos=min(pos,int(list.size())-1);slots=min(slots,int(list.size()));InvalidateRect(h,nullptr,FALSE);
+  }
+  return 0;
+ }
+ if(m==WM_PAINT){
+  PAINTSTRUCT ps;BeginPaint(h,&ps);auto t=palette();
+  if(pos>=0&&pos<int(list.size())&&c.begin(h,t.card)){
+   int start=firstSlot();
+   for(int j=0;j<int(list.size());j++)if(j<start||j>=start+slots)release(list[j]);
+   for(int i=0;i<slots;i++){
+    float x=originX()+i*pitch;auto& v=list[start+i];auto& a=v.app;
+    Box b=rect(x,15,pitch-8,182);bool selected=start+i==pos;
+    c.fill(b,skinRadius(18),selected?t.accent:t.ink,selected?.16f:.04f);
+    if(selected)c.line(b,skinRadius(18),t.accent,2);
+    if(!preview(v,x))drawIcon(a,rect(x+(pitch-62)/2,54,54,54),int(54*c.s),&c);
+    drawIcon(a,rect(x+12,155,26,26),int(26*c.s),&c);
+    c.text(v.title,rect(x+46,143,pitch-65,25),14,t.ink,true,true);
+    c.text(a.name,rect(x+46,166,pitch-65,22),12,t.sub,false,true);
+   }
+   c.text(list[pos].title,rect(21,203,c.w-110,32),14,t.ink,true,true);
+   c.text(to_wstring(pos+1)+L" / "+to_wstring(list.size()),rect(c.w-85,203,73,32),13,t.sub,true);
+   c.end();
+  }
+  EndPaint(h,&ps);return 0;
+ }
+ return DefWindowProc(h,m,w,l);
+}
+void step(int dir){
+ if(!dir||dir==2){end(!dir);return;}
+ if(menuActive||(dir!=-1&&dir!=1))return;
+ if(!wnd){
+  auto current=opened?previous:GetForegroundWindow();
+  if(opened)hide(false);
+  if(current)current=GetAncestor(current,GA_ROOTOWNER);
+  POINT pt{};
+  monitor=GetCursorPos(&pt)?MonitorFromPoint(pt,MONITOR_DEFAULTTONEAREST):MonitorFromWindow(current,MONITOR_DEFAULTTOPRIMARY);
+  MONITORINFO mi{sizeof mi};if(!GetMonitorInfo(monitor,&mi))return;
+  desks.refresh();refreshWindows(&list,monitor);
+  if(list.empty())return;
+  for(auto& v:list){
+   auto& a=v.app;
+   auto match=find_if(apps.begin(),apps.end(),[&](const App& entry){return !a.id.empty()&&entry.id==a.id;});
+   if(match!=apps.end()&&!match->name.empty())a.name=match->name;
+   else if(a.name.size()>4&&!_wcsicmp(a.name.c_str()+a.name.size()-4,L".lnk"))a.name.resize(a.name.size()-4);
+   else if(a.id.empty()||a.id.find(L'\\')==wstring::npos||a.name.find(L'!')!=wstring::npos)a.name=L"";
+   if(a.name.empty()||a.name==v.title)a.name=IsIconic(v.hwnd)?L"Свёрнуто":L"Окно";
+  }
+  int origin=dir>0?-1:0;
+  for(int i=0;i<int(list.size());i++)if(list[i].hwnd==current){origin=i;break;}
+  // Publish a valid selection before showing the HWND, which can paint synchronously.
+  pos=advance(origin,int(list.size()),dir);
+  auto b=mi.rcMonitor;
+  WNDCLASS wc{};wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandle(nullptr);wc.lpszClassName=L"ZoriDeskSwitcher";wc.style=CS_DROPSHADOW;RegisterClass(&wc);
+  wnd=CreateWindowEx(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,wc.lpszClassName,L"ZoriDesk",WS_POPUP,b.left,b.top,1,1,nullptr,nullptr,wc.hInstance,nullptr);
+  if(!wnd){list.clear();return;}
+  float s=GetDpiForWindow(wnd)/96.f;
+  float available=(b.right-b.left)/s-54;
+  slots=min(int(list.size()),clamp(int(available/212),1,7));
+  pitch=min(248.f,available/slots);
+  int width=int((pitch*slots+24)*s),height=int(243*s),r=int(2*skinRadius(26)*s);
+  auto region=CreateRoundRectRgn(0,0,width+1,height+1,r,r);
+  if(region&&!SetWindowRgn(wnd,region,FALSE))DeleteObject(region);
+  SetWindowPos(wnd,HWND_TOPMOST,(b.left+b.right-width)/2,(b.top+b.bottom-height)/2,width,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+  if(!SetTimer(wnd,1,150,nullptr)){end(false);return;}
+ }else pos=advance(pos,int(list.size()),dir);
+ InvalidateRect(wnd,nullptr,FALSE);
+}
+}

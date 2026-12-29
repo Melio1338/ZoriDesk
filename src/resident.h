@@ -1,0 +1,214 @@
+#pragma once
+#include "docklook.h"
+namespace Resident {
+HWND wnd{};
+constexpr UINT_PTR iconBatch=76,refreshDelay=77;
+bool iconsPending=false;
+void schedule(){
+ if(wnd&&prefs.resident&&!exiting)SetTimer(control,refreshDelay,120,nullptr);
+}
+Canvas c;
+bool peek=false,layered=true;
+StripLayer layer;
+EdgeSlide slide;
+int hover=-1,lastHover=-1;
+ULONGLONG hoverStart=0;
+constexpr UINT_PTR hoverTimer=78;
+float hoverProgress(){
+ if(!hoverStart)return 1;
+ float u=min(1.f,(GetTickCount64()-hoverStart)*prefs.speed/13500.f);
+ if(u>=1){hoverStart=0;lastHover=-1;KillTimer(wnd,hoverTimer);}
+ return 1-(1-u)*(1-u);
+}
+float pitch=0,side=0;
+int at(float x){
+ if(pitch<=0||x<10||x>=10+pitch*(dock.size()+1))return -1;
+ int i=int((x-10)/pitch);
+ return i<=int(dock.size())?i:-1;
+}
+int dragPin=-1,dropPin=-1;
+wstring dragIdentity;
+int pinHit(LPARAM l){
+ float y=GET_Y_LPARAM(l)/c.s;
+ if(y<0||y>=c.h||(peek&&y<(1-slide.value)*c.h))return -1;
+ int i=at(GET_X_LPARAM(l)/c.s);
+ return i>=0&&i<int(pins.size())&&i<int(dock.size())&&dock[i].id==pins[i].id?i:-1;
+}
+void cancelDrag(HWND h){
+ if(dragPin<0)return;
+ dragPin=dropPin=-1;dragIdentity.clear();
+ if(GetCapture()==h)ReleaseCapture();
+ hover=lastHover=-1;hoverStart=0;KillTimer(h,hoverTimer);
+ InvalidateRect(h,nullptr,FALSE);
+}
+#include "dockpreview.h"
+void update(bool scan,bool force){
+ if(!wnd||opened||menuActive||exiting)return;
+ auto mon=MonitorFromPoint({0,0},MONITOR_DEFAULTTOPRIMARY);
+ bool visible=loaded&&prefs.resident&&!trayPeek;
+ for(auto& p:panels)if(p->mon==mon&&p->hidden&&!peek)visible=false;
+ if(!visible){
+  if(IsWindowVisible(wnd))ShowWindow(wnd,SW_HIDE);
+  if(c.rt)c.release();return;
+ }
+ if(scan){
+  auto old=dock;auto prev=running;
+  refreshWindows();wins.clear();
+  bool changed=old.size()!=dock.size()||!equal(old.begin(),old.end(),dock.begin(),[](auto&a,auto&b){return a.id==b.id;});
+  if(changed){
+   cancelDrag(wnd);
+   DockPreview::dismiss();
+   c.clearImages();trimIcons(true);
+   KillTimer(wnd,hoverTimer);hover=lastHover=-1;hoverStart=0;
+  }
+  if(!force&&!changed&&prev==running&&IsWindowVisible(wnd))return;
+ }
+ MONITORINFO mi{sizeof mi};GetMonitorInfo(mon,&mi);
+ auto b=mi.rcMonitor;float s=GetDpiForWindow(wnd)/96.f;
+ int n=int(dock.size())+1;
+ auto lastSide=side;
+ pitch=min(float(prefs.icon+prefs.dockPadding),floorf(((b.right-b.left)/s-42)/n));
+ side=min(float(prefs.icon),floorf(pitch*.76f));
+ if(lastSide!=side||c.s!=s||c.images.size()>dock.size()+8){c.clearImages();trimIcons(true);}
+ int w=int((pitch*n+20)*s),h=int((side+32)*s);
+ RECT r{};GetWindowRect(wnd,&r);
+ int x=b.left+(b.right-b.left-w)/2,y=min(b.bottom,mi.rcWork.bottom)-h-int(prefs.dockGap*s);
+ static int previousRadius=-1;
+ int radius=int(lround(2*prefs.dockRadius*s));
+ if(previousRadius!=radius||!IsWindowVisible(wnd)||r.left!=x||r.top!=y||r.right-x!=w||r.bottom-y!=h){
+  cancelDrag(wnd);
+  DockPreview::dismiss();
+  if(layered)previousRadius=radius;
+  else{
+   HRGN shape=CreateRoundRectRgn(0,0,w+1,h+1,radius,radius);
+   if(shape){if(SetWindowRgn(wnd,shape,FALSE))previousRadius=radius;else DeleteObject(shape);}
+  }
+  SetWindowPos(wnd,HWND_TOPMOST,x,y,w,h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+ }
+ InvalidateRect(wnd,nullptr,FALSE);
+}
+void refresh(bool scan){update(scan,true);}
+LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_TIMER&&w==DockPreview::delay){KillTimer(h,w);DockPreview::show();return 0;}
+ if(m==WM_DESTROY||(m==WM_SHOWWINDOW&&!w)||m==WM_LBUTTONDOWN||m==WM_RBUTTONDOWN)DockPreview::dismiss();
+ if(m==WM_CAPTURECHANGED||m==WM_CANCELMODE||m==WM_DESTROY||m==WM_KILLFOCUS||
+    (m==WM_SHOWWINDOW&&!w)||m==WM_RBUTTONDOWN||m==WM_LBUTTONDOWN||!editingBars)cancelDrag(h);
+ if(editingBars&&m==WM_LBUTTONDOWN){
+  int i=pinHit(l);
+  if(i>=0){
+   SetCapture(h);
+   if(GetCapture()==h){
+    dragPin=dropPin=i;dragIdentity=pins[i].id;
+    InvalidateRect(h,nullptr,FALSE);
+   }
+  }
+  return 0;
+ }
+ if(editingBars&&m==WM_LBUTTONUP){
+  int i=dragPin,j=pinHit(l);
+  bool move=GetCapture()==h&&i>=0&&i<int(pins.size())&&j>=0&&i!=j&&pins[i].id==dragIdentity;
+  cancelDrag(h);
+  if(move){
+   auto a=pins[i];pins.erase(pins.begin()+i);pins.insert(pins.begin()+j,a);
+   savePins();buildDock();refresh(true);
+  }
+  return 0;
+ }
+ if(dragPin>=0&&(m==WM_MOUSEMOVE||m==WM_MOUSELEAVE)){
+  if(m==WM_MOUSELEAVE||!(w&MK_LBUTTON)||GetCapture()!=h){cancelDrag(h);return 0;}
+  int next=pinHit(l);
+  if(next!=dropPin){dropPin=next;InvalidateRect(h,nullptr,FALSE);}
+  SetCursor(LoadCursor(nullptr,next>=0?IDC_SIZEALL:IDC_NO));return 0;
+ }
+ if(m==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+ if(m==WM_ERASEBKGND)return 1;
+ if(m==WM_SHOWWINDOW&&!w){KillTimer(h,hoverTimer);hover=lastHover=-1;hoverStart=0;}
+ if(m==WM_TIMER&&w==hoverTimer){
+  if(IsWindowVisible(h))InvalidateRect(h,nullptr,FALSE);
+  else KillTimer(h,hoverTimer);
+  return 0;
+ }
+ if(m==WM_PAINT){
+  PAINTSTRUCT ps;BeginPaint(h,&ps);auto t=palette();
+  float progress=hoverProgress();
+  auto background=prefs.tintedDock?stripColor():t.dash;
+  if(IsWindowVisible(h)){
+   bool ok=layered?layer.begin(h,c):c.begin(h,background);
+   if(ok&&layered){
+    float shift=peek?roundf((1-slide.value)*c.h*c.s)/c.s:0.f;
+    c.rt->SetTransform(D2D1::Matrix3x2F::Translation(0,shift));
+   }
+   if(ok){
+   DockLook::surface(c,rect(0,0,c.w,c.h),float(prefs.dockRadius),prefs.dockFinish);
+   for(int i=0;i<=int(dock.size());i++){
+    float x=10+pitch*(i+.5f),y=c.h/2;
+    float glow=i==hover?progress:i==lastHover?1-progress:0.f;
+    DockLook::cell(c,rect(x-pitch/2+2,7,pitch-4,c.h-14),min(15.f,float(prefs.dockRadius)),prefs.dockFinish);
+    if(glow>0)c.fill(rect(x-pitch/2+2,7,pitch-4,c.h-14),min(15.f,float(prefs.dockRadius)),t.ink,.14f*glow);
+    if(i==dragPin)c.line(rect(x-pitch/2+2,7,pitch-4,c.h-14),10,t.accent,1.8f);
+    if(i==dropPin&&i!=dragPin){
+     float edge=x+(i<dragPin?-.5f:.5f)*pitch;
+     c.fill(rect(edge-1.5f,9,3,c.h-18),1.5f,t.accent);
+    }
+    if(prefs.animations)y-=roundf(3*glow*c.s)/c.s;
+    if(i==int(dock.size())){
+     Launcher::draw(c,x,y,side);
+    }else{
+     drawIcon(dock[i],rect(roundf((x-side/2)*c.s)/c.s,roundf((y-side/2)*c.s)/c.s,side,side),int(roundf(side*c.s)),&c);
+     if(prefs.indicators&&running[i])DockLook::mark(c,x,c.h-7,pitch,prefs.dockFinish,prefs.dockMark);
+    }
+   }
+    if(layered){
+     c.rt->SetTransform(D2D1::Matrix3x2F::Identity());
+     ok=layer.present(h,c);
+    }else c.end();
+   }
+   if(!ok&&layered){
+    c.release();layer.clear();layered=false;
+    SetWindowLongPtr(h,GWL_EXSTYLE,GetWindowLongPtr(h,GWL_EXSTYLE)&~WS_EX_LAYERED);
+    RECT b{};GetClientRect(h,&b);auto radius=MulDiv(2*prefs.dockRadius,GetDpiForWindow(h),96);
+    auto region=CreateRoundRectRgn(0,0,b.right+1,b.bottom+1,radius,radius);
+    if(region&&!SetWindowRgn(h,region,FALSE))DeleteObject(region);
+    InvalidateRect(h,nullptr,FALSE);
+   }
+  }
+  EndPaint(h,&ps);return 0;
+ }
+ if(m==WM_MOUSEMOVE||m==WM_MOUSELEAVE){
+  int i=m==WM_MOUSELEAVE?-1:at(GET_X_LPARAM(l)/c.s);
+  if(i!=hover){
+   KillTimer(h,DockPreview::delay);
+   if(i>=0&&i!=DockPreview::slot){
+    DockPreview::dismiss();
+    if(!editingBars&&i<int(running.size())&&running[i])SetTimer(h,DockPreview::delay,370,nullptr);
+   }
+   lastHover=hover;hover=i;
+   KillTimer(h,hoverTimer);
+   hoverStart=animateUI()&&SetTimer(h,hoverTimer,12,nullptr)?GetTickCount64():0;
+   TRACKMOUSEEVENT e{sizeof e,TME_LEAVE,h,0};if(i>=0)TrackMouseEvent(&e);InvalidateRect(h,nullptr,FALSE);}
+  return 0;
+ }
+ if(m==WM_LBUTTONUP||m==WM_RBUTTONUP){
+  int i=at(GET_X_LPARAM(l)/c.s);
+  if(i<0)return 0;
+  if(i==int(dock.size())){if(m==WM_RBUTTONUP)Launcher::choose(h,c);else post(Grid);return 0;}
+  auto a=dock[i];auto target=running[i];
+  if(m==WM_RBUTTONUP){
+   POINT p;GetCursorPos(&p);
+   vector<pair<int,wstring>> items={{1,L"Новое окно"},{2,indexOf(pins,a)<0?L"Закрепить в доке":L"Открепить от дока"},{4,L"Настройки ZoriDesk…"}};
+   if(IsWindow(target)){items.push_back({0,L""});items.push_back({3,L"Закрыть окно"});}
+   int choice=menu(h,items,p);
+   if(choice==1)launchApp(a);
+   if(choice==2){togglePin(a);c.clearImages();trimIcons(true);refresh(true);}
+   if(choice==3&&IsWindow(target))PostMessage(target,WM_CLOSE,0,0);
+   if(choice==4)post(PreferencesPage);
+  }else if(IsWindow(target)&&!(GetKeyState(VK_CONTROL)&0x8000)){
+   if(GetForegroundWindow()==target&&!IsIconic(target))ShowWindowAsync(target,SW_MINIMIZE);
+   else{if(IsIconic(target))ShowWindowAsync(target,SW_RESTORE);SetForegroundWindow(target);}
+  }else launchApp(a);
+  return 0;
+ }
+ return DefWindowProc(h,m,w,l);
+}
+}
+

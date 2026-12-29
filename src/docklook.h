@@ -1,0 +1,74 @@
+#pragma once
+// Identical materials are used on the desktop, in overview and in the picker.
+namespace DockLook {
+inline constexpr PCWSTR titles[]={L"Классика",L"Стекло",L"Сияние",L"Плитки",L"Контур"};
+inline unsigned mix(unsigned a,unsigned b,unsigned pct){
+ auto part=[&](int shift){return ((((a>>shift)&255)*(100-pct)+((b>>shift)&255)*pct+50)/100)<<shift;};
+ return part(16)|part(8)|part(0);
+}
+inline void surface(Canvas& c,Box b,float radius,int finish){
+ auto t=palette();auto base=prefs.tintedDock?stripColor():t.dash;
+ auto shape=D2D1::RoundedRect(b,radius,radius);
+ if(finish==0){c.fill(b,radius,base);return;}
+ auto rim=[&](unsigned col,float a,float stroke){
+  auto bb=pad(b,stroke*.5f);float rr=max(radius-stroke*.5f,0.f);
+  c.rt->DrawRoundedRectangle(D2D1::RoundedRect(bb,rr,rr),c.color(col,a),stroke);
+ };
+ if(finish==3){
+  c.fill(b,radius,base,.54f);
+  rim(t.ink,.14f,1);return;
+ }
+ if(finish==4){
+  c.fill(b,radius,base,.95f);
+  rim(t.accent,.88f,1.6f);return;
+ }
+ bool glass=finish==1;
+ int slot=finish-1;
+ int key=prefs.theme*8+(prefs.tintedDock?1+prefs.surface:0);
+ auto& brush=c.dockBrush[slot];
+ if(!brush||c.dockKey[slot]!=key){
+  brush.Reset();
+  unsigned edge=t.light?0xe8f2ff:0xffffff;
+  unsigned hue=t.light?0x42baca:0x8264eb;
+  D2D1_GRADIENT_STOP stops[]={
+    {0,D2D1::ColorF(glass?mix(base,edge,21):mix(base,t.accent,48),glass?.89f:.97f)},
+    {glass?.42f:.52f,D2D1::ColorF(glass?base:mix(base,t.sky,15),glass?.68f:.98f)},
+    {1,D2D1::ColorF(glass?mix(base,t.ink,9):mix(base,hue,42),glass?.82f:.96f)}
+  };
+  ComPtr<ID2D1GradientStopCollection> colors;
+  if(SUCCEEDED(c.rt->CreateGradientStopCollection(stops,3,&colors))){
+   auto props=D2D1::LinearGradientBrushProperties({0,0},{1,1});
+   if(SUCCEEDED(c.rt->CreateLinearGradientBrush(props,colors.Get(),&brush)))c.dockKey[slot]=key;
+  }
+ }
+ if(brush){
+  brush->SetStartPoint({b.left,b.top});
+  brush->SetEndPoint({glass?b.left:b.right,b.bottom});
+  c.rt->FillRoundedRectangle(shape,brush.Get());
+ }else c.fill(b,radius,base);
+ rim(glass?0xffffff:t.accent,glass?.48f:.55f,1);
+}
+inline void cell(Canvas& c,Box b,float r,int finish){
+ if(finish!=3||width(b)<3)return;
+ auto t=palette();
+ c.fill(b,r,prefs.tintedDock?stripColor():t.dash);
+ c.rt->DrawRoundedRectangle(D2D1::RoundedRect(b,r,r),c.color(t.ink,.12f),1);
+}
+inline void mark(Canvas& c,float x,float y,float pitch,int finish,int choice,float k=1.f,unsigned custom=0xffffffffu){
+ auto t=palette();
+ static constexpr int defaults[]={1,2,4,1,3};
+ int shape=choice?choice:defaults[finish];
+ unsigned col=finish==0||finish==1?t.ink:mix(t.accent,t.ink,35);
+ if(custom!=0xffffffffu)col=custom;
+ k=min(k,pitch/17);
+ if(k<=0)return;
+ if(shape==2)c.fill(rect(x-7*k,y-1.6f*k,14*k,3.2f*k),1.6f*k,col);
+ else if(shape==3)c.rt->DrawEllipse(D2D1::Ellipse({x,y},2.9f*k,2.9f*k),c.color(col),1.6f*k);
+ else if(shape==4){
+  auto old=D2D1::Matrix3x2F::Identity();c.rt->GetTransform(&old);
+  c.rt->SetTransform(D2D1::Matrix3x2F::Rotation(45,{x,y})*old);
+  c.fill(rect(x-2.55f*k,y-2.55f*k,5.1f*k,5.1f*k),1.f*k,col);
+  c.rt->SetTransform(old);
+ }else c.rt->FillEllipse(D2D1::Ellipse({x,y},2.4f*k,2.4f*k),c.color(col,.96f));
+}
+}

@@ -1,0 +1,116 @@
+#pragma once
+namespace Popup {
+PCWSTR symbolFor(const wstring& text){
+ struct Mark{PCWSTR key,icon;};
+ static constexpr Mark marks[]={
+ {L"Закрыть",L"\uE711"},{L"Выйти",L"\uE7E8"},{L"Питание",L"\uE7E8"},{L"Вернуть панель",L"\uE7E8"},
+ {L"Откреп",L"\uE77A"},{L"Закреп",L"\uE718"},{L"Настрой",L"\uE713"},{L"Параметры",L"\uE713"},
+ {L"Заблок",L"\uE72E"},{L"Перемещать",L"\uE785"},{L"Темы",L"\uE790"},{L"Стиль",L"\uE790"},
+ {L"Календарь",L"\uE787"},{L"Обзор",L"\uE7F4"},{L"Виджеты",L"\uE8A9"},{L"Приложения",L"\uE80A"},
+ {L"Открыть папку",L"\uE8B7"},{L"Переименовать",L"\uE70F"},{L"Создать",L"\uE710"},
+ {L"Новое",L"\uE710"},{L"＋",L"\uE710"},{L"●",L"\uE73E"},{L"Сеть",L"\uE701"},
+ {L"Wi-Fi",L"\uE701"},{L"Bluetooth",L"\uE702"},{L"Звук",L"\uE995"},{L"Микшер",L"\uE9E9"},
+ {L"Отключить",L"\uE74F"},{L"Включить",L"\uE995"},{L"Уведомления",L"\uEA8F"},
+ {L"Диспетчер",L"\uE9D9"},{L"Отмена",L"\uE711"},{L"Сбросить",L"\uE777"}};
+ for(auto& mark:marks)if(text.rfind(mark.key,0)==0)return mark.icon;
+ return L"\uE76C";
+}
+struct State {
+ wstring heading,detail;
+ Canvas c;
+ vector<pair<int,wstring>> items;
+ int hot=-1,first=0,limit=0,result=0,down=-1;
+ bool done=false;
+ float y(int i){float a=heading.empty()?7.f:74.f;for(int k=first;k<i;k++)a+=items[k].first?36:9;return a;}
+ int at(float py){for(int i=first;i<limit;i++)if(items[i].first&&py>=y(i)&&py<y(i)+36)return i;return -1;}
+};
+LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_NCCREATE)SetWindowLongPtr(h,GWLP_USERDATA,(LONG_PTR)((CREATESTRUCT*)l)->lpCreateParams);
+ auto s=(State*)GetWindowLongPtr(h,GWLP_USERDATA);
+ if(!s)return DefWindowProc(h,m,w,l);
+ auto& a=s->items;
+ if(m==WM_ERASEBKGND)return 1;
+ if(m==WM_PAINT){
+  PAINTSTRUCT ps;BeginPaint(h,&ps);auto& c=s->c;auto t=palette();
+  if(c.begin(h,t.card)){
+   c.line(rect(.5f,.5f,c.w-1,c.h-1),skinRadius(15),t.chips,1);
+   if(!s->heading.empty()){
+    c.text(s->heading,rect(19,9,c.w-38,28),17,t.ink,true,true);
+    c.text(s->detail,rect(19,35,c.w-38,24),13,t.sub,false,true);
+    c.fill(rect(18,65,c.w-36,1),0,t.ink,.14f);
+   }
+   s->limit=s->first;
+   for(int i=s->first;i<int(a.size());i++){
+    float y=s->y(i);if(y+32>c.h&&a[i].first)break;s->limit=i+1;
+    if(!a[i].first){c.fill(rect(17,y+4,c.w-34,1),0,t.ink,.13f);continue;}
+    auto& label=a[i].second;
+    bool danger=label.find(L"Закрыть")==0||label.find(L"Выйти")==0||label.find(L"Сбросить")==0||label.find(L"Расформировать")==0||label.find(L"Вернуть панель")==0;
+    auto fg=danger?(t.light?0xb32039:0xff9393):t.ink;
+    if(s->hot==i)c.fill(rect(7,y+1,c.w-14,34),skinRadius(9),danger?fg:t.accent,.18f);
+    c.glyph(symbolFor(label),rect(13,y,28,36),14,danger?fg:s->hot==i?t.accent:t.sub);
+    auto k=label.find_first_not_of(L" ●＋");
+    c.text(k==wstring::npos?label:label.substr(k),rect(49,y,c.w-62,36),14,fg,s->hot==i||label.rfind(L"●",0)==0,true);
+   }
+   c.end();
+  }
+  EndPaint(h,&ps);return 0;
+ }
+ if(m==WM_CLOSE||m==WM_ACTIVATE&&LOWORD(w)==WA_INACTIVE){s->done=true;return 0;}
+ if(m==WM_KEYDOWN){
+  if(w==VK_ESCAPE)s->done=true;
+  if(w==VK_RETURN&&s->hot>=0){s->result=a[s->hot].first;s->done=true;}
+  if(w==VK_UP||w==VK_DOWN){
+   int n=int(a.size()),j=s->hot<0?(w==VK_UP?0:-1):s->hot;
+   for(int k=0;k<n;k++){j=(j+(w==VK_UP?-1:1)+n)%n;if(a[j].first)break;}
+   s->hot=j;if(j<s->first||j>=s->limit)s->first=max(0,j-3);
+   InvalidateRect(h,nullptr,FALSE);
+  }
+  return 0;
+ }
+ if(m==WM_MOUSEWHEEL){
+  if(GET_WHEEL_DELTA_WPARAM(w)>0)s->first=max(0,s->first-3);
+  else if(s->limit<int(a.size()))s->first+=min(3,int(a.size())-1-s->first);
+  s->hot=-1;InvalidateRect(h,nullptr,FALSE);return 0;
+ }
+ if(m==WM_MOUSEMOVE||m==WM_LBUTTONDOWN||m==WM_LBUTTONUP||m==WM_RBUTTONDOWN){
+  int i=s->at(GET_Y_LPARAM(l)/s->c.s);
+  if(m==WM_LBUTTONDOWN)s->down=i;
+  if(m==WM_LBUTTONUP&&i>=0&&s->down==i){s->result=a[i].first;s->done=true;}
+  if(m==WM_RBUTTONDOWN)s->done=true;
+  if(i!=s->hot){s->hot=i;InvalidateRect(h,nullptr,FALSE);}
+  return 0;
+ }
+ return DefWindowProc(h,m,w,l);
+}
+}
+int panelMenu(HWND owner,vector<pair<int,wstring>> items,POINT p,wstring heading,wstring detail){
+ if(menuActive||items.empty())return 0;
+ Popup::State state;state.items=move(items);state.heading=move(heading);state.detail=move(detail);
+ WNDCLASS wc{};wc.style=CS_DROPSHADOW;wc.lpfnWndProc=Popup::proc;wc.hInstance=GetModuleHandle(nullptr);
+ wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=L"ZoriDeskMenu";RegisterClass(&wc);
+ HWND h=CreateWindowEx(WS_EX_TOOLWINDOW|WS_EX_TOPMOST,wc.lpszClassName,L"ZoriDesk",WS_POPUP,p.x,p.y,1,1,owner,nullptr,wc.hInstance,&state);
+ if(!h)return 0;
+ MONITORINFO mi{sizeof mi};GetMonitorInfo(MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST),&mi);
+ auto b=mi.rcWork;float scale=GetDpiForWindow(h)/96.f;
+ int width=min(int(b.right-b.left-12),int(354*scale)),height=min(int(b.bottom-b.top-16),int(ceilf((state.y(int(state.items.size()))+7)*scale)));
+ int x=clamp(int(p.x),int(b.left+6),max(int(b.left+6),int(b.right-6-width)));
+ int y=clamp(int(p.y+height>b.bottom?p.y-height:p.y),int(b.top+4),int(b.bottom-height-4));
+ menuActive=true;
+ auto region=CreateRoundRectRgn(0,0,width+1,height+1,int(2*skinRadius(15)*scale),int(2*skinRadius(15)*scale));
+ if(region&&!SetWindowRgn(h,region,FALSE))DeleteObject(region);
+ SetWindowPos(h,HWND_TOPMOST,x,y,width,height,SWP_SHOWWINDOW);SetForegroundWindow(h);SetFocus(h);UpdateWindow(h);
+ MSG msg{};
+ while(!state.done){
+  auto r=GetMessage(&msg,nullptr,0,0);
+  if(r<=0){if(!r)PostQuitMessage(int(msg.wParam));break;}
+  if(msg.hwnd!=h&&(msg.message==WM_LBUTTONDOWN||msg.message==WM_RBUTTONDOWN))break;
+  TranslateMessage(&msg);DispatchMessage(&msg);
+ }
+ bool restore=GetForegroundWindow()==h;
+ DestroyWindow(h);menuActive=false;
+ if(owner==ov&&opened){if(restore)SetForegroundWindow(ov);else SetTimer(ov,2,150,nullptr);}
+ return state.result;
+}
+int menu(HWND owner,vector<pair<int,wstring>> items,POINT p){
+ return panelMenu(owner,move(items),p,L"",L"");
+}

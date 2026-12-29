@@ -1,0 +1,301 @@
+#pragma once
+bool animateUI(){
+ BOOL yes=TRUE;SystemParametersInfo(SPI_GETCLIENTAREAANIMATION,0,&yes,0);
+ return prefs.animations&&yes;
+}
+int visibleDots(){return clamp(desks.count(),1,9);}
+struct DotRow{
+ int n,first;float pitch,left;
+ DotRow(Box b):n(visibleDots()),first(clamp(desks.active-n/2,0,max(0,desks.count()-n))),
+ pitch(min(24.f,max(1.f,(width(b)-6)/n))),left((b.right+b.left-n*pitch)/2){}
+ int index(float x)const{return first+clamp(int((x-left)/pitch),0,n-1);}
+};
+struct DotGesture{
+ HWND owner=nullptr;
+ int target=-1,origin=-1;
+ float start=0;
+ vector<GUID> ids;
+ void reset(){owner=nullptr;target=origin=-1;ids.clear();}
+ int pick(const DotRow& row,float x)const{
+  auto diff=x-start;
+  if(abs(diff)<7)return origin;
+  int i=row.index(x);
+  if(i==origin)i+=diff>0?1:-1;
+  if(x<row.left-12||x>row.left+row.n*row.pitch+12)
+   i=origin+int(roundf(diff/row.pitch));
+  return clamp(i,0,max(0,desks.count()-1));
+ }
+} dotGesture;
+void selectDot(int i){
+ if(i<0||i>=desks.count())return;
+ if(i==desks.active){post(Toggle);return;}
+ go(i);
+}
+void symbol(Canvas& c,int id,float cx,float cy,unsigned ink){
+ wstring key=L"@symbol"+to_wstring(id)+L":"+to_wstring(ink);
+ auto& img=c.images[key];
+ if(!img){
+  BYTE rgba[4096];
+  for(int i=0;i<1024;i++){
+   unsigned a=symbols[id][i];rgba[4*i+3]=BYTE(a);
+   for(int j=0;j<3;j++)rgba[4*i+j]=BYTE((((ink>>(8*j))&255)*a+127)/255);
+  }
+  auto props=D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED));
+  c.rt->CreateBitmap(D2D1::SizeU(32,32),rgba,128,props,&img);
+ }
+ if(img)c.rt->DrawBitmap(img.Get(),rect(roundf((cx-8)*c.s)/c.s,roundf((cy-8)*c.s)/c.s,16,16));
+}
+
+constexpr UINT mediaChanged=WM_APP+52;
+ZoriDeskMedia::State nowPlaying;
+wstring langText=L"RU",systemText=L"CPU  —    RAM  —";
+wstring batteryText=L"—",utcText;
+bool mediaOn=false;
+wstring rateText=L"↓ —    ↑ —",diskText=L"—";
+int cpuUse=-1,ramUse=-1,dayUse=0,diskUse=-1;
+wstring transferRate(ULONGLONG bytes,ULONGLONG ms){
+ double k=bytes*1000./ms/1024;
+ wchar_t b[36];
+ if(k>=1024)swprintf_s(b,L"%.1f МБ/с",k/1024);else swprintf_s(b,L"%.0f КБ/с",k);
+ return b;
+}
+bool updateWidgets(){
+ bool changed=false;
+ auto update=[&](wstring& current,wstring next){if(next!=current){changed=true;current=move(next);}};
+ auto tick=GetTickCount64();
+ static ULONGLONG diskTick=0,netTick=0,in=0,out=0;
+ if(prefs.placement[WDay]){
+  SYSTEMTIME dt{};GetLocalTime(&dt);int n=(dt.wHour*60+dt.wMinute)*100/1440;
+  if(n!=dayUse){dayUse=n;changed=true;}
+ }
+ if(prefs.placement[WDisk]&&(!diskTick||tick-diskTick>=60000)){
+  diskTick=tick;wchar_t root[MAX_PATH]{};ULARGE_INTEGER free{},total{};
+  if(GetSystemWindowsDirectoryW(root,MAX_PATH)>2){
+   root[3]=0;
+   if(GetDiskFreeSpaceExW(root,&free,&total,nullptr)&&total.QuadPart){
+    diskUse=clamp(int(100.-100.*free.QuadPart/total.QuadPart),0,100);
+    update(diskText,wstring(root,2)+L" "+to_wstring(free.QuadPart>>30)+L" ГБ");
+   }
+  }
+ }
+ if(!prefs.placement[WNetwork])netTick=0;
+ else if(!netTick||tick-netTick>=1400){
+  PMIB_IF_TABLE2 table=nullptr;
+  if(GetIfTable2(&table)==NO_ERROR){
+   ULONGLONG rx=0,tx=0;
+   for(ULONG j=0;j<table->NumEntries;++j){
+    auto& row=table->Table[j];
+    if(!row.InterfaceAndOperStatusFlags.HardwareInterface||row.OperStatus!=IfOperStatusUp)continue;
+    rx+=row.InOctets;tx+=row.OutOctets;
+   }
+   FreeMibTable(table);
+   if(netTick&&rx>=in&&tx>=out&&tick-netTick<12000)
+    update(rateText,L"↓ "+transferRate(rx-in,tick-netTick)+L"   ↑ "+transferRate(tx-out,tick-netTick));
+   else update(rateText,L"↓ —    ↑ —");
+   in=rx;out=tx;netTick=tick;
+  }
+ }
+ if(prefs.placement[WBattery]){
+  SYSTEM_POWER_STATUS s{};
+  update(batteryText,GetSystemPowerStatus(&s)&&s.BatteryLifePercent<=100?to_wstring(s.BatteryLifePercent)+L"%":L"Сеть");
+ }
+ if(prefs.placement[WUTC]){
+  SYSTEMTIME t;GetSystemTime(&t);wchar_t time[20]{};swprintf_s(time,L"UTC %02d:%02d",t.wHour,t.wMinute);update(utcText,time);
+ }
+ if(prefs.placement[WLang]){
+  static LANGID previous=0;
+  auto threadId=GetWindowThreadProcessId(GetForegroundWindow(),nullptr);
+  LANGID lang=LOWORD((ULONG_PTR)GetKeyboardLayout(threadId));
+  wchar_t code[16]{};
+  if(lang!=previous&&GetLocaleInfoW(MAKELCID(lang,SORT_DEFAULT),LOCALE_SISO639LANGNAME,code,16)){
+   previous=lang;
+   CharUpperBuffW(code,DWORD(wcslen(code)));update(langText,code);
+  }
+ }
+ // Setting sliders and language changes also call updateWidgets. Don't
+ // recompute load over tiny or stale sampling windows during those events.
+ static ULONGLONG lastIdle=0,lastTotal=0,lastSample=0;
+ if(prefs.placement[WStats]||prefs.placement[WCPU]||prefs.placement[WRAM]){
+  auto now=GetTickCount64();
+  if(lastSample&&now-lastSample<1000)return changed;
+  if(now-lastSample>10000)lastTotal=0;
+  FILETIME idle,kernel,user;
+  auto stamp=[](FILETIME t){return (ULONGLONG(t.dwHighDateTime)<<32)|t.dwLowDateTime;};
+  MEMORYSTATUSEX mem{sizeof mem};
+  if(GetSystemTimes(&idle,&kernel,&user)&&GlobalMemoryStatusEx(&mem)){
+   auto total=stamp(kernel)+stamp(user),id=stamp(idle);
+   if(total>lastTotal){
+    auto percent=lastTotal?clamp(int(100.5-100.*(id-lastIdle)/(total-lastTotal)),0,100):-1;
+    cpuUse=percent;ramUse=int(mem.dwMemoryLoad);
+    update(systemText,wstring(L"CPU ")+(percent<0?L"–":to_wstring(percent)+L"%")+L"    RAM "+to_wstring(mem.dwMemoryLoad)+L"%");
+    lastTotal=total;lastIdle=id;lastSample=now;
+   }
+  }
+ }else lastSample=lastTotal=0;
+ return changed;
+}
+void widgetSettings(){
+ if(bool(prefs.placement[WMusic])!=mediaOn){
+  mediaOn=prefs.placement[WMusic]!=0;
+  if(mediaOn)ZoriDeskMedia::start(control,mediaChanged);
+  else{ZoriDeskMedia::stop();nowPlaying={};Player::dismiss();}
+ }
+ updateWidgets();
+ for(auto&p:panels){p->hot=0;fill_n(p->glow,WCount,0.f);}
+}
+#include "layout.h"
+int zone(float x,float w){return Slots(w).at(x);}
+int dropGroup(const Slots& layout,float x,float width){
+ int dest=layout.at(x);
+ if(dest)return prefs.placement[dest];
+ // Preserve the side when dropping between two neighbours, even in a long group.
+ for(int g=1;g<=3;g++){
+  float lo=width,hi=0;
+  for(int i=1;i<WCount;i++)if(prefs.placement[i]==g){
+   lo=min(lo,layout.b[i].left);hi=max(hi,layout.b[i].right);
+  }
+  if(lo<hi&&x>=lo-4&&x<=hi+4)return g;
+ }
+ return x<width/3?1:x<width*2/3?2:3;
+}
+void topBar(Canvas& c,int hot,Panel* p=nullptr){
+ auto colors=palette();float y=top*.5f;
+ int n=visibleDots();Slots layout(c.w);
+ if(p&&!p->layered)shapePanel(*p,layout);
+ else for(int k=0;k<layout.count;k++)c.fill(layout.islands[k],stripRadius(),stripColor());
+ if(layout.fallback)c.glyph(L"\uE713",rect(c.w/2-22,0,44,float(top)),16,colors.ink);
+ DotRow row(layout.b[WDesks]);
+ int activeDot=p&&p->hwnd==dotGesture.owner?dotGesture.target:desks.active;
+ float target=float(clamp(activeDot-row.first,0,n-1)),current=target;
+ if(p){
+  bool animate=false;auto now=GetTickCount64();
+  float step=p->last?clamp(float(now-p->last)*.001f*prefs.speed/14.f,.04f,.45f):.13f;
+  p->last=now;if(p->selected<0)p->selected=target;
+  auto ease=[&](float& value,float goal){
+   if(!prefs.animations||abs(value-goal)<.014f)value=goal;
+   else{value+=(goal-value)*min(1.f,step*2.7f);animate=true;}
+  };
+  ease(p->selected,target);current=p->selected;
+  for(int i=1;i<WCount;i++)ease(p->glow[i],hot==i?1.f:0.f);
+  if(animate)SetTimer(p->hwnd,23,16,nullptr);else{KillTimer(p->hwnd,23);p->last=0;}
+ }
+ for(int i=1;i<WCount;i++){
+  auto b=layout.b[i];float len=width(b);if(len<1)continue;
+  float center=b.left+len*.5f;
+  auto a=p?p->glow[i]:(hot==i?1.f:0.f);
+  int mode=prefs.mode[i];
+  bool decorate=i!=WClock&&i!=WStats&&i!=WMusic&&i!=WNetwork&&i!=WCountdown&&i!=WDesks&&
+    i!=WCalendar&&i!=WTodos&&i!=WFocus&&i!=WStopwatch&&i!=WVolume&&i!=WBattery;
+  bool marked=(i==WClock&&prefs.accentClock)||(decorate&&mode==2);
+  auto ink=marked?accentInk(colors.accent):colors.ink;
+  float radius=prefs.style?stripRadius():y-3;
+  Box targetBox=rect(b.left+2,3,max(1.f,len-4),float(top-6));
+  if(editingBars&&p)c.line(targetBox,radius,p->movingWidget==i?colors.accent:colors.sub,p->movingWidget==i?2.f:.6f);
+  if(marked)c.fill(targetBox,radius,colors.accent);
+  if(decorate&&mode==1)c.line(targetBox,radius,colors.accent,1);
+  if(a>0)c.fill(targetBox,radius,ink,.15f*a);
+  switch(i){
+   case WDesks:{
+    for(int j=0;j<n;j++){
+     float pos=row.left+(j+.5f)*row.pitch;
+     float active=max(0.f,1-abs(j-current));
+     if((mode==2||(!mode&&prefs.numbers))&&row.pitch>=20){
+      Box badge=rect(pos-11,y-10,22,20);
+      if(j==int(target))c.fill(badge,10,colors.accent);
+      c.text(to_wstring(j+row.first+1),badge,12,j==int(target)?accentInk(colors.accent):ink,true);
+     }else{
+      float dot=min(row.pitch*.86f,7+active*13),hh=min(dot,7+active);
+      c.fill(rect(pos-dot/2,y-hh/2,dot,hh),hh/2,j==int(target)&&p&&dotGesture.owner==p->hwnd?colors.accent:ink,.48f+.52f*active);
+     }
+    }
+    break;
+   }
+   case WCPU:case WRAM:case WDay:case WDisk:{
+    if(len<72){c.glyph(widgetGlyphs[i],b,15,ink);break;}
+    int n=i==WCPU?cpuUse:i==WRAM?ramUse:i==WDay?dayUse:diskUse;
+    wstring s=i==WDisk?diskText:wstring(i==WCPU?L"CPU ":i==WRAM?L"RAM ":L"День ")+(n<0?L"—":to_wstring(n)+L"%");
+    c.text(s,rect(b.left,0,len,float(top)-4),12,ink,true);
+    c.fill(rect(b.left+10,top-6.f,len-20,3),1.5f,ink,.18f);
+    if(n>0)c.fill(rect(b.left+10,top-6.f,(len-20)*n/100.f,3),1.5f,i!=WDay&&n>=90?0xf67c68:colors.accent);
+    break;
+   }
+   case WNetwork:case WFind:case WCountdown:{
+    if(i==WCountdown&&mode==1&&len>=32){c.text(Productivity::label(5),b,12,ink,true);break;}
+    if(len<75){c.glyph(widgetGlyphs[i],b,15,ink);break;}
+    if(i==WNetwork){
+     auto split=rateText.find(L'↑');
+     if(!mode||split==wstring::npos)c.text(rateText,b,12,ink,true);
+     else c.text(mode==1?rateText.substr(0,split):rateText.substr(split),b,12,ink,true);
+    }
+    else{
+     c.glyph(widgetGlyphs[i],rect(b.left+4,0,25,float(top)),14,ink);
+     c.text(i==WFind?L"Поиск":Productivity::label(5),rect(b.left+27,0,len-33,float(top)),13,ink,true);
+    }
+    break;
+   }
+   case WTheme:case WBlue:case WAudio:case WWifi:c.glyph(i==WTheme&&!lightTheme()?L"\uE706":widgetGlyphs[i],b,16,ink);break;
+   case WCalendar:case WTodos:case WFocus:case WStopwatch:case WVolume:case WBattery:case WUTC:{
+    if(len<32||(i!=WUTC&&mode==2)){c.glyph(i==WVolume?soundSymbol():widgetGlyphs[i],b,15,ink);break;}
+    if(i==WUTC){c.text(utcText,b,13,ink,true);break;}
+    auto label=i==WBattery?batteryText:i==WVolume?(muted?L"0%":to_wstring(int(level*100+.5f))+L"%"):Productivity::label(i-WCalendar);
+    if(mode==1||len<55){c.text(label,b,12,ink,true);break;}
+    c.glyph(i==WVolume?soundSymbol():widgetGlyphs[i],rect(b.left+5,0,24,float(top)),15,ink);
+    c.text(label,rect(b.left+28,0,len-34,float(top)),13,ink,true);
+    break;
+   }
+   case WNotes:case WCalculator:case WFiles:case WDownloads:case WPower:case WPrefs:case WAdd:c.glyph(widgetGlyphs[i],b,16,ink);break;
+   case WApps:
+    for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)
+     c.rt->FillEllipse(D2D1::Ellipse({center+dx*5.5f,y+dy*5.5f},1.7f,1.7f),c.color(ink));
+    break;
+   case WClock:{
+    if(len<105){
+     SYSTEMTIME dt{};GetLocalTime(&dt);wchar_t s[32]{};
+     if(mode==2&&len>=88)swprintf_s(s,L"%02d.%02d  %02d:%02d",dt.wDay,dt.wMonth,dt.wHour,dt.wMinute);
+     else swprintf_s(s,L"%02d:%02d",dt.wHour,dt.wMinute);
+     c.text(s,b,len>=88?13:14,ink,true);
+    }else c.text(clockText(),b,14,ink,true);
+    break;
+   }
+   case WQuick:
+    if(len>70){symbol(c,online?4:5,center-24,y,ink);symbol(c,7,center+24,y,ink);}
+    symbol(c,muted||level<.001f?3:level<.34f?2:level<.67f?1:0,center,y,ink);break;
+   case WTray:c.glyph(L"\uE70E",b,14,ink);break;
+   case WLang:c.text(langText,b,13,ink,true);break;
+   case WMusic:
+    if(len<60)c.glyph(L"\uE8D6",b,16,ink);
+    else{
+     c.glyph(nowPlaying.playing?L"\uE995":L"\uE769",rect(b.left+6,0,24,float(top)),15,ink);
+     auto& name=mode==1&&!nowPlaying.artist.empty()?nowPlaying.artist:nowPlaying.title;
+     c.text(name.empty()?L"Музыка":name,rect(b.left+29,0,len-34,float(top)),13,ink,true,true);
+    }break;
+   case WStats:if(len<60)c.glyph(widgetGlyphs[i],b,15,ink);
+    else if(mode==2){
+     for(int j=0;j<2;j++){
+      float x=b.left+len*j/2;int v=j?ramUse:cpuUse;
+      c.glyph(j?L"\uE950":L"\uE9D9",rect(x,0,18,float(top)),13,ink);
+      c.text(v<0?L"–":to_wstring(v),rect(x+17,0,len/2-17,float(top)),12,ink,true);
+     }
+    }else if(!mode||len<150)c.text(systemText,b,12,ink,true);
+    else for(int j=0;j<2;j++){
+     float x=b.left+j*len/2+8,w=len/2-16;int v=j?ramUse:cpuUse;
+     c.text(wstring(j?L"RAM ":L"CPU ")+(v<0?L"—":to_wstring(v)+L"%"),rect(x,0,w,top-5.f),12,ink,true);
+     c.fill(rect(x,top-6.f,w,3),1,ink,.18f);
+     if(v>0)c.fill(rect(x,top-6.f,w*v/100,3),1,colors.accent);
+    }break;
+  }
+ }
+ if(p&&editingBars&&p->movingWidget&&p->dropX>=0){
+  float x=p->dropX;
+  int g=dropGroup(layout,x,c.w);
+  float mark=g==1?5.f:g==2?c.w/2:c.w-5.f;
+  for(int k=1;k<WCount;k++){
+   int i=prefs.order[k];if(i==p->movingWidget||prefs.placement[i]!=g)continue;
+   auto b=layout.b[i];
+   if(x<(b.left+b.right)/2){mark=b.left;break;}
+   mark=b.right;
+  }
+  c.fill(rect(mark-1.5f,3,3.f,top-6.f),1.5f,colors.accent);
+ }
+}
+

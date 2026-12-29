@@ -1,0 +1,35 @@
+﻿Luma • Theme palette sources
+
+The themes adapt the source colors to Luma's panel, dock, and controls.
+Secondary text in Latte, Solarized Light, and Rose Pine Dawn is adjusted for contrast.
+No editor code from these projects is bundled.
+
+Catppuccin.txt • MIT
+https://github.com/catppuccin/palette/blob/main/LICENSE
+https://raw.githubusercontent.com/catppuccin/palette/main/palette.json
+
+Nord.txt • MIT
+https://github.com/nordtheme/nord/blob/develop/license
+https://raw.githubusercontent.com/nordtheme/nord/develop/src/nord.scss
+
+Tokyo-Night.txt • Apache-2.0
+https://github.com/folke/tokyonight.nvim/blob/main/LICENSE
+https://raw.githubusercontent.com/folke/tokyonight.nvim/main/lua/tokyonight/colors/night.lua
+https://raw.githubusercontent.com/folke/tokyonight.nvim/main/lua/tokyonight/colors/storm.lua
+
+Rose-Pine.txt • MIT
+https://github.com/rose-pine/rose-pine-palette/blob/main/LICENSE
+https://raw.githubusercontent.com/rose-pine/rose-pine-palette/main/palette.json
+
+Solarized.txt • MIT
+https://github.com/altercation/solarized/blob/master/LICENSE
+https://raw.githubusercontent.com/altercation/solarized/master/README.md
+
+Gruvbox.txt • MIT
+https://github.com/ellisonleao/gruvbox.nvim/blob/main/LICENSE
+https://raw.githubusercontent.com/ellisonleao/gruvbox.nvim/main/lua/gruvbox.lua
+
+Dracula.txt • MIT
+https://github.com/dracula/visual-studio-code/blob/main/LICENSE
+https://raw.githubusercontent.com/dracula/visual-studio-code/master/src/dracula.yml
+

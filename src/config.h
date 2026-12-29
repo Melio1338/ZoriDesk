@@ -1,0 +1,144 @@
+#pragma once
+#include <windows.h>
+#include <shlobj.h>
+#include <string>
+#include <algorithm>
+enum WidgetId {WNone=0,WDesks=1,WClock=2,WQuick=3,WTray=4,WMusic=5,WApps=6,WLang=7,WStats=8,WPower=9,WPrefs=10,WAdd=11,WCalendar,WTodos,WNotes,WFocus,WStopwatch,WVolume,WBattery,WUTC,WDownloads,WFiles,WCalculator,WCountdown,WCPU,WRAM,WDisk,WNetwork,WDay,WTheme,WFind,WBlue,WAudio,WWifi,WCount=34};
+inline constexpr PCWSTR widgetNames[]={L"",L"Рабочие столы",L"Часы и дата",L"Система и звук",L"Системный трей",L"Музыка",L"Приложения",L"Раскладка",L"Процессор и память",L"Питание",L"Настройки ZoriDesk",L"Новый стол",L"Календарь",L"Задачи",L"Заметки",L"Фокус",L"Секундомер",L"Громкость",L"Батарея",L"Время UTC",L"Загрузки",L"Проводник",L"Калькулятор",L"Таймер",L"Процессор",L"Оперативная память",L"Системный диск",L"Скорость сети",L"Ход дня",L"Смена темы",L"Поиск",L"Bluetooth",L"Аудиоустройства",L"Wi-Fi"};
+inline constexpr PCWSTR widgetGlyphs[]={L"",L"\uE7F4",L"\uE917",L"\uE9E9",L"\uE70E",L"\uE8D6",L"\uE80A",L"\uE765",L"\uE9D9",L"\uE7E8",L"\uE713",L"\uE710",L"\uE787",L"\uE73A",L"\uE70B",L"\uE7C1",L"\uE916",L"\uE995",L"\uE83F",L"\uE909",L"\uE896",L"\uE8B7",L"\uE8EF",L"\uE916",L"\uE9D9",L"\uE950",L"\uEDA2",L"\uE968",L"\uE706",L"\uE708",L"\uE721",L"\uE702",L"\uE7F5",L"\uE701"};
+inline bool editingBars=false;
+inline bool listed(int id){return id!=WPower&&id!=WCPU&&id!=WRAM;}
+struct Preferences {
+ int mode[WCount]{};
+ int placement[WCount]={0,1,2,3,3,1,0,0,0};
+ int order[WCount]={0,WDesks,WApps,WMusic,WClock,WStats,WLang,WTray,WQuick,WPower,WPrefs,WAdd,WCalendar,WTodos,WNotes,WFocus,WStopwatch,WVolume,WBattery,WUTC,WDownloads,WFiles,WCalculator,WCountdown,WCPU,WRAM,WDisk,WNetwork,WDay,WTheme,WFind,WBlue,WAudio,WWifi};
+ int skin=0,powerLook=0,darkChoice=0,lightChoice=2;
+ int dockFinish=0,dockMark=0;
+ int theme=0,icon=48,panel=32,speed=100,dim=46;
+ int dockGap=12,dockRadius=26,dockPadding=20;
+ int style=0,margin=6,spacing=6,radius=16,surface=0,frameLimit=0;
+ bool tintedDock=false,accentClock=false,numbers=false,timeOnly=false;
+ bool animations=true,blur=true,fullscreen=true,indicators=true,clockDay=true,resident=true,stock=false;
+};
+inline Preferences prefs;
+inline int top=32;
+inline std::wstring settingsPath;
+inline std::wstring dataFolder(){
+#ifdef ZORIDESK_PORTABLE
+ wchar_t path[32768]{};
+ DWORD size=GetModuleFileNameW(nullptr,path,32768);
+ if(!size||size>=32768)return {};
+ std::wstring file(path,size);
+ return file.substr(0,file.find_last_of(L"\\/"))+L"\\Data";
+#else
+ wchar_t path[MAX_PATH]{};
+ if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,path)))return {};
+ return std::wstring(path)+L"\\ZoriDesk";
+#endif
+}
+struct Theme {PCWSTR name;unsigned panel,dash,back,field,ink,accent,card,chips,sub,sky;bool light;};
+inline constexpr Theme themes[]={
+ {L"GNOME",0x000000,0x39393b,0x242426,0x444447,0xffffff,0x3584e4,0x353535,0x464646,0xc2c2c2,0x3469ac,0},
+ {L"Графит",0x14181d,0x303840,0x20252c,0x414c59,0xf4f8ff,0x4977a5,0x26292e,0x383c43,0xb9c1ca,0x48566b,0},
+ {L"Светлая",0xf5f5f7,0xf6f6f8,0xe2e3e8,0xffffff,0x202127,0x2375d4,0xffffff,0xe8e7e6,0x5c5c5c,0x89b7ee,1},
+ {L"Слива",0x211929,0x49374f,0x2c2333,0x58465f,0xfff6ff,0x9655be,0x372c40,0x4b3e57,0xdac4e2,0x77518e,0},
+ {L"Catppuccin Mocha",0x11111b,0x313244,0x1e1e2e,0x45475a,0xcdd6f4,0xcba6f7,0x313244,0x45475a,0xbac2de,0xcba6f7,0},
+ {L"Catppuccin Latte",0xdce0e8,0xe6e9ef,0xeff1f5,0xdce0e8,0x4c4f69,0x1e66f5,0xe6e9ef,0xccd0da,0x54576f,0x1e66f5,1},
+ {L"Nord",0x2e3440,0x3b4252,0x2e3440,0x434c5e,0xeceff4,0x88c0d0,0x3b4252,0x4c566a,0xd8dee9,0x88c0d0,0},
+ {L"Dracula",0x191a21,0x343746,0x282a36,0x44475a,0xf8f8f2,0x50fa7b,0x343746,0x44475a,0xd6acff,0x50fa7b,0},
+ {L"Tokyo Night",0x0c0e14,0x24283b,0x1a1b26,0x292e42,0xc0caf5,0x7aa2f7,0x1f2335,0x292e42,0xa9b1d6,0x7aa2f7,0},
+ {L"Gruvbox Dark",0x1d2021,0x3c3836,0x282828,0x504945,0xfbf1c7,0xfabd2f,0x32302f,0x504945,0xd5c4a1,0xfabd2f,0},
+ {L"Rosé Pine Dawn",0xf2e9e1,0xfffaf3,0xfaf4ed,0xf2e9e1,0x464261,0xb4637a,0xfffaf3,0xf2e9e1,0x645f7c,0xd7827e,1},
+ {L"Solarized Light",0xeee8d5,0xfdf6e3,0xeee8d5,0xfdf6e3,0x073642,0xcb4b16,0xfdf6e3,0xeee8d5,0x526870,0xcb4b16,1},
+};
+inline float skinRadius(float r){
+ if(r<3)return r;
+ if(prefs.skin==2)return std::min(r,5.f);
+ if(prefs.skin==3)return std::min(r,10.f);
+ if(prefs.skin==4)return std::min(r,2.f);
+ return r;
+}
+inline int powerDesign(){
+ return prefs.powerLook?prefs.powerLook-1:prefs.skin==2||prefs.skin==4?2:prefs.skin==3?1:0;
+}
+inline Theme palette(){return themes[std::clamp(prefs.theme,0,11)];}
+inline bool lightTheme(){return palette().light;}
+inline unsigned accentInk(unsigned rgb){return 299*(rgb>>16)+587*((rgb>>8)&255)+114*(rgb&255)>147000?0x15151a:0xffffff;}
+inline int stripMargin(){return prefs.style?prefs.margin:0;}
+inline unsigned stripColor(){
+ auto t=palette();
+ if(prefs.surface==0)return t.panel;
+ if(prefs.surface==1)return t.card;
+ auto channel=[&](int shift){return (((t.card>>shift)&255)*4+((t.accent>>shift)&255))/5;};
+ return (channel(16)<<16)|(channel(8)<<8)|channel(0);
+}
+inline constexpr PCWSTR shellNames[]={L"Свой стиль",L"GNOME",L"Компакт",L"Острова",L"Контур"};
+struct Geometry{int panel,style,margin,spacing,radius,surface,icon,gap,corner,padding;bool tint,numbers,clock;};
+inline constexpr Geometry profiles[]={
+ {32,1,6,6,16,1,40,12,26,20,false,false,false},
+ {32,0,0,6,16,0,48,12,26,20,false,false,false},
+ {28,0,0,3,4,1,32,0,2,12,true,true,false},
+ {36,2,9,9,20,2,48,24,26,28,true,false,true},
+ {32,3,6,6,0,0,40,12,2,20,true,true,true}
+};
+inline void defaultsFor(Preferences& p,int idx){
+ auto g=profiles[idx];p.panel=g.panel;p.style=g.style;p.margin=g.margin;p.spacing=g.spacing;
+ p.radius=g.radius;p.surface=g.surface;p.icon=g.icon;p.dockGap=g.gap;p.dockRadius=g.corner;
+ p.dockFinish=0;p.dockMark=0;
+ p.dockPadding=g.padding;p.tintedDock=g.tint;p.numbers=g.numbers;p.accentClock=g.clock;
+}
+inline bool settingsIO(bool save,int switchTo=-1){
+ bool ok=true;
+ std::wstring section=L"Shell";
+ auto field=[&](PCWSTR k,int v,int lo,int hi,int step=1){
+  if(save){if(!WritePrivateProfileStringW(section.c_str(),k,std::to_wstring(v).c_str(),settingsPath.c_str()))ok=false;return v;}
+  int n=int(GetPrivateProfileIntW(section.c_str(),k,v,settingsPath.c_str()));
+  return n<lo||n>hi||(n-lo)%step?v:n;
+ };
+ auto& p=prefs;
+ p.skin=switchTo>=0?switchTo:field(L"ShellDesign",p.skin,0,4);
+ if(!save&&(switchTo>=0||p.skin!=0))defaultsFor(p,p.skin);
+ auto shape=[&](PCWSTR k,int v,int lo,int hi,int step=1){
+  if(p.skin)section=L"Layout"+std::to_wstring(p.skin);
+  int n=field(k,v,lo,hi,step);
+  section=L"Shell";return n;
+ };
+ p.powerLook=field(L"PowerDesign",p.powerLook,0,3);
+ p.darkChoice=field(L"DarkChoice",p.darkChoice,0,11);p.lightChoice=field(L"LightChoice",p.lightChoice,0,11);
+ p.theme=field(L"Theme",p.theme,0,11);p.icon=shape(L"Icon",p.icon,32,64,8);
+ p.panel=shape(L"Panel",p.panel,28,40,4);p.speed=field(L"Speed",p.speed,75,150,25);
+ p.dim=field(L"Dim",p.dim,25,75);p.animations=field(L"Animations",p.animations,0,1)!=0;
+ p.blur=field(L"Blur",p.blur,0,1)!=0;p.fullscreen=field(L"Fullscreen",p.fullscreen,0,1)!=0;
+ p.indicators=field(L"Indicators",p.indicators,0,1)!=0;p.clockDay=field(L"ClockDay",p.clockDay,0,1)!=0;
+ p.dockFinish=shape(L"DockFinish",p.dockFinish,0,4);
+ p.dockMark=shape(L"DockMark",p.dockMark,0,4);
+ p.dockGap=shape(L"DockGap",p.dockGap,0,24,12);
+ p.dockRadius=shape(L"DockRadius",p.dockRadius,2,26,12);
+ p.dockPadding=shape(L"DockPadding",p.dockPadding,12,28,8);
+ p.style=shape(L"PanelStyle",p.style,0,3);
+ p.margin=shape(L"PanelMargin",p.margin,0,12,3);
+ p.spacing=shape(L"PanelSpacing",p.spacing,0,12,3);
+ p.radius=shape(L"PanelRadius",p.radius,0,20,4);
+ p.surface=shape(L"PanelSurface",p.surface,0,2);
+ p.tintedDock=shape(L"TintedDock",p.tintedDock,0,1)!=0;
+ p.accentClock=shape(L"AccentClock",p.accentClock,0,1)!=0;
+ p.numbers=shape(L"DeskNumbers",p.numbers,0,1)!=0;
+ p.timeOnly=field(L"ClockTimeOnly",p.timeOnly,0,1)!=0;
+ p.frameLimit=field(L"FrameLimit",p.frameLimit,0,3);
+ p.resident=field(L"DesktopDock",p.resident,0,1)!=0;
+ p.stock=field(L"ShowWindowsTaskbar",p.stock,0,1)!=0;
+ bool seen[WCount]={},valid=true;
+ for(int i=1;i<WCount;i++){
+  p.mode[i]=field((L"Mode"+std::to_wstring(i)).c_str(),p.mode[i],0,2);
+  p.placement[i]=field((L"Widget"+std::to_wstring(i)).c_str(),p.placement[i],0,3);
+  auto& j=p.order[i];j=field((L"Order"+std::to_wstring(i)).c_str(),j,1,WCount-1);
+  if(seen[j])valid=false;seen[j]=true;
+ }
+ if(!valid)std::copy_n(Preferences{}.order,WCount,p.order);
+ if(p.placement[WCPU]||p.placement[WRAM]){if(!p.placement[WStats])p.placement[WStats]=std::max(p.placement[WCPU],p.placement[WRAM]);p.mode[WStats]=1;}
+ if(p.placement[WPower]&&!p.placement[WQuick])p.placement[WQuick]=p.placement[WPower];
+ p.placement[WPower]=p.placement[WCPU]=p.placement[WRAM]=0;
+ return ok;
+}
+void applyPreferences();
+

@@ -1,0 +1,271 @@
+#pragma once
+#include "paint.h"
+#include <windowsx.h>
+#include <powrprof.h>
+#include <reason.h>
+#pragma comment(lib,"powrprof.lib")
+
+namespace ZoriDeskPower {
+inline constexpr wchar_t className[]=L"ZoriDeskPower";
+inline HWND window{};
+inline Canvas view;
+enum Item { None=-1, Lock, Suspend, Restart, Off, Close, Back, Accept };
+enum class Page { Actions, Question, Error };
+inline constexpr PCWSTR names[]={L"Блокировка",L"Сон",L"Перезагрузка",L"Выключение"};
+inline constexpr PCWSTR icons[]={L"\uE72E",L"\uE708",L"\uE72C",L"\uE7E8"};
+inline constexpr PCWSTR questions[]={L"",L"Перейти в спящий режим?",L"Перезагрузить компьютер?",L"Выключить компьютер?"};
+inline constexpr PCWSTR commands[]={L"",L"Перейти в сон",L"Перезагрузить",L"Выключить"};
+inline int selected=None,hover=None,pressed=None,focus=None;
+inline Page page=Page::Actions;
+inline DWORD errorCode=0;
+inline UINT_PTR transition=1,armTimer=2;
+inline ULONGLONG started=0,readyAt=0;
+inline float reveal=1;
+inline bool rendering=false;
+
+// Enable only the caller's existing shutdown right, and restore its exact
+// previous state immediately after Windows has accepted or denied the request.
+inline DWORD request(int action){
+ if(action==Lock)return LockWorkStation()?ERROR_SUCCESS:GetLastError();
+ if(action<Suspend||action>Off)return ERROR_INVALID_PARAMETER;
+ TOKEN_PRIVILEGES desired{},original{};
+ desired.PrivilegeCount=1;
+ desired.Privileges[0].Attributes=SE_PRIVILEGE_ENABLED;
+ if(!LookupPrivilegeValueW(nullptr,SE_SHUTDOWN_NAME,&desired.Privileges[0].Luid))return GetLastError();
+ HANDLE token{};
+ if(!OpenProcessToken(GetCurrentProcess(),TOKEN_ADJUST_PRIVILEGES|TOKEN_QUERY,&token))return GetLastError();
+ DWORD size=0;
+ BOOL changed=AdjustTokenPrivileges(token,FALSE,&desired,sizeof original,&original,&size);
+ DWORD result=GetLastError();
+ if(changed&&result==ERROR_SUCCESS){
+  // No force flags. Keep wake events enabled and never substitute hibernation.
+  BOOL accepted=action==Suspend?SetSuspendState(FALSE,FALSE,FALSE):
+    ExitWindowsEx(action==Restart?EWX_REBOOT:EWX_POWEROFF,SHTDN_REASON_MAJOR_OTHER|SHTDN_REASON_MINOR_OTHER|SHTDN_REASON_FLAG_PLANNED);
+  if(!accepted){result=GetLastError();if(!result)result=ERROR_GEN_FAILURE;}
+  if(original.PrivilegeCount)AdjustTokenPrivileges(token,FALSE,&original,0,nullptr,nullptr);
+ }else if(!result)result=ERROR_PRIVILEGE_NOT_HELD;
+ CloseHandle(token);
+ return result;
+}
+inline void dismiss(){
+ if(!window)return;
+ KillTimer(window,transition);KillTimer(window,armTimer);
+ if(GetCapture()==window)ReleaseCapture();
+ selected=hover=pressed=focus=None;readyAt=0;page=Page::Actions;
+ if(IsWindowVisible(window))ShowWindow(window,SW_HIDE);
+ view.release();
+}
+inline void destroy(){
+ if(!window)return;
+ dismiss();DestroyWindow(window);window=nullptr;
+ UnregisterClassW(className,GetModuleHandleW(nullptr));
+}
+inline Box button(int i){
+ if(i==Close)return rect(view.w-48,14,32,32);
+ if(i==Accept)return rect(view.w/2+6,view.h-68,view.w/2-30,44);
+ if(i==Back)return page==Page::Error?rect(view.w/2-92,view.h-68,184,44):
+                                      rect(24,view.h-68,view.w/2-30,44);
+ if(powerDesign()==1)return rect(18+(i%2)*233.f,60+(i/2)*73.f,226,66);
+ if(powerDesign()==2)return rect(18,57+i*38.f,view.w-36,36);
+ float step=(view.w-32)/4;
+ return rect(16+i*step,66,step,130);
+}
+inline int hit(float x,float y){
+ if(inside(button(Close),x,y))return Close;
+ if(page==Page::Actions){
+  for(int i=Lock;i<=Off;i++)if(inside(button(i),x,y))return i;
+ }else{
+  if(inside(button(Back),x,y))return Back;
+  if(page==Page::Question&&inside(button(Accept),x,y))return Accept;
+ }
+ return None;
+}
+inline void animate(){
+ BOOL allow=TRUE;
+ SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&allow,0);
+ KillTimer(window,transition);started=GetTickCount64();
+ reveal=prefs.animations&&allow&&SetTimer(window,transition,12,nullptr)?0.f:1.f;
+ InvalidateRect(window,nullptr,FALSE);
+}
+inline bool armed(){return page==Page::Question&&readyAt&&GetTickCount64()>=readyAt;}
+inline bool enabled(int i){
+ return i!=None&&(i!=Accept||armed());
+}
+inline void paint(){
+ auto t=palette();auto& c=view;
+ if(!c.begin(window,t.card)){rendering=false;return;}
+ unsigned alert=t.light?0xb12131:0xff9292;
+ auto ring=[&](int i,Box b,float radius){
+  if(i==focus)c.line(pad(b,-3),radius+3,t.accent,2.f);
+ };
+ auto highlight=[&](int i,Box b,float radius,unsigned fg){
+  if(hover==i&&enabled(i))c.fill(b,radius,fg,pressed==i?.20f:.10f);
+  ring(i,b,radius);
+ };
+ c.rt->DrawRoundedRectangle(D2D1::RoundedRect(rect(.6f,.6f,c.w-1.2f,c.h-1.2f),skinRadius(25),skinRadius(25)),c.color(t.ink,.13f),1);
+ auto x=button(Close);
+ c.fill(x,16,t.ink,.08f);highlight(Close,x,16,t.ink);c.glyph(L"\uE711",x,13,t.ink);
+ if(page==Page::Actions){
+  c.text(L"Питание",rect(58,19,c.w-116,34),21,t.ink,true);
+  for(int i=Lock;i<=Off;i++){
+   auto b=button(i);
+   float shift=(1-reveal)*(7.f+1.8f*i);
+   float cx=b.left+width(b)*.5f;
+   if(powerDesign()!=0){
+    bool tiles=powerDesign()==1;
+    auto color=i==Off?alert:t.ink;
+    b.top+=shift;b.bottom+=shift;
+    float r=skinRadius(tiles?16.f:10.f);
+    c.fill(b,r,i==Off?alert:t.ink,tiles?.075f:.042f);highlight(i,b,r,color);
+    Box icon=rect(b.left+9,b.top,tiles?48.f:32.f,height(b));
+    if(tiles)c.fill(pad(icon,4),skinRadius(15),color,.06f);
+    c.glyph(icons[i],icon,tiles?23:17,color);
+    c.text(names[i],rect(icon.right+9,b.top,b.right-icon.right-35,height(b)),15,color,true,true);
+    c.glyph(L"\uE76C",rect(b.right-31,b.top,26,height(b)),11,t.sub);
+    continue;
+   }
+   Box disc=rect(cx-37,76+shift,74,74);
+   bool down=hover==i&&pressed==i;
+   unsigned fg=i==Off?alert:t.ink;
+   if(down)disc=pad(disc,2);
+   c.fill(disc,37,fg,i==Off?.13f:.08f);
+   highlight(i,disc,37,fg);
+   c.glyph(icons[i],disc,down?27:30,fg);
+   c.text(names[i],rect(b.left,161+shift,width(b),27),14,t.ink,true);
+  }
+ }else{
+  bool failed=page==Page::Error;
+  unsigned color=failed||selected==Off?alert:t.ink;
+  auto disc=rect(c.w/2-28,17,56,56);
+  c.fill(disc,28,color,.11f);
+  c.glyph(failed?L"\uE7BA":icons[selected],disc,25,color);
+  c.text(failed?L"Не удалось выполнить действие":questions[selected],rect(20,79,c.w-40,32),20,t.ink,true);
+  wstring message;
+  if(failed){
+   if(errorCode==ERROR_NOT_ALL_ASSIGNED||errorCode==ERROR_PRIVILEGE_NOT_HELD||errorCode==ERROR_ACCESS_DENIED)
+    message=L"Для этого действия недостаточно прав.";
+   else if(selected==Suspend&&errorCode==ERROR_NOT_SUPPORTED)message=L"Спящий режим недоступен на этом компьютере.";
+   else message=L"Windows отклонила запрос. Код ошибки "+to_wstring(errorCode)+L".";
+  }else if(selected==Suspend)message=L"Открытые приложения останутся в памяти.";
+  else message=L"Сохраните изменения в открытых приложениях.";
+  c.text(message,rect(16,113,c.w-32,26),14,t.sub);
+  auto left=button(Back);
+  c.fill(left,skinRadius(22),t.ink,.09f);highlight(Back,left,skinRadius(22),t.ink);
+  c.text(failed?L"Назад":L"Отмена",left,15,t.ink,true);
+  if(!failed){
+   auto right=button(Accept);
+   unsigned bg=selected==Off?0xc6283b:t.accent;
+   unsigned ink=accentInk(bg);
+   c.fill(right,skinRadius(22),bg);highlight(Accept,right,skinRadius(22),ink);
+   c.text(commands[selected],right,15,ink,true);
+   if(!armed())c.fill(right,skinRadius(22),t.card,.46f);
+  }
+ }
+ if(reveal<1)c.fill(rect(0,0,c.w,c.h),0,t.card,(1-reveal)*.65f);
+ c.end();rendering=!!c.rt;
+}
+inline void activate(int i){
+ if(!window||!IsWindowVisible(window)||GetForegroundWindow()!=window||!rendering||!enabled(i))return;
+ if(i==Close){dismiss();return;}
+ if(i==Back){
+  KillTimer(window,armTimer);page=Page::Actions;readyAt=0;
+  focus=focus==None?None:selected;selected=hover=pressed=None;
+  animate();return;
+ }
+ if(page==Page::Actions&&i>=Suspend&&i<=Off){
+  selected=i;page=Page::Question;hover=pressed=None;focus=Back;
+  UINT guard=max(380u,GetDoubleClickTime());
+  readyAt=GetTickCount64()+guard;
+  SetTimer(window,armTimer,guard+16,nullptr);
+  animate();return;
+ }
+ if(page==Page::Actions&&i==Lock)selected=Lock;
+ else if(i!=Accept||!armed()||selected<Suspend||selected>Off)return;
+ // Disarm before dispatch so a queued second release cannot trigger a request.
+ readyAt=0;pressed=hover=focus=None;
+ DWORD result=request(selected);
+ if(!result){dismiss();return;}
+ if(!IsWindowVisible(window))return;
+ errorCode=result;page=Page::Error;focus=Back;animate();
+}
+inline void navigate(bool backwards){
+ int first=page==Page::Actions?Lock:Back;
+ int last=page==Page::Actions?Off:page==Page::Question?Accept:Back;
+ if(focus==None||focus==Close)focus=backwards?last:first;
+ else if(focus==(backwards?first:last))focus=Close;
+ else focus+=backwards?-1:1;
+ hover=None;InvalidateRect(window,nullptr,FALSE);
+}
+inline LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_ERASEBKGND)return 1;
+ if(m==WM_PAINT){
+  PAINTSTRUCT ps;BeginPaint(h,&ps);if(IsWindowVisible(h))paint();EndPaint(h,&ps);return 0;
+ }
+ if(m==WM_CLOSE||m==WM_DISPLAYCHANGE||(m==WM_ACTIVATE&&LOWORD(w)==WA_INACTIVE)||(m==WM_KEYDOWN&&w==VK_ESCAPE)){
+  dismiss();return 0;
+ }
+ if(m==WM_TIMER&&w==transition){
+  float d=1.f-min(1.f,float(GetTickCount64()-started)*prefs.speed/15800.f);
+  reveal=1-d*d*d;
+  if(!d)KillTimer(h,transition);
+  InvalidateRect(h,nullptr,FALSE);return 0;
+ }
+ if(m==WM_TIMER&&w==armTimer){
+  if(armed()||page!=Page::Question)KillTimer(h,armTimer);
+  InvalidateRect(h,nullptr,FALSE);return 0;
+ }
+ if(m==WM_KEYDOWN){
+  if((l&(1LL<<30))||pressed!=None)return 0;
+  if(w==VK_LEFT||w==VK_UP)navigate(true);
+  else if(w==VK_RIGHT||w==VK_DOWN||w==VK_TAB)navigate(w==VK_TAB&&(GetKeyState(VK_SHIFT)&0x8000));
+  else if(w==VK_SPACE||w==VK_RETURN)activate(focus);
+  else if(w==VK_BACK&&page!=Page::Actions)activate(Back);
+  return 0;
+ }
+ if(m==WM_MOUSELEAVE){hover=None;InvalidateRect(h,nullptr,FALSE);return 0;}
+ if(m==WM_CAPTURECHANGED){pressed=None;InvalidateRect(h,nullptr,FALSE);return 0;}
+ if(m==WM_MOUSEMOVE||m==WM_LBUTTONDOWN||m==WM_LBUTTONUP){
+  int i=hit(GET_X_LPARAM(l)/view.s,GET_Y_LPARAM(l)/view.s);
+  if(i!=hover){
+   hover=i;TRACKMOUSEEVENT t{sizeof t,TME_LEAVE,h,0};TrackMouseEvent(&t);
+   InvalidateRect(h,nullptr,FALSE);
+  }
+  if(m==WM_LBUTTONDOWN){
+   focus=None;
+   if(enabled(i)){pressed=i;SetCapture(h);}
+   InvalidateRect(h,nullptr,FALSE);
+  }else if(m==WM_LBUTTONUP){
+   bool click=i!=None&&i==pressed&&GetCapture()==h;pressed=None;
+   if(GetCapture()==h)ReleaseCapture();
+   if(click)activate(i);
+  }
+  return 0;
+ }
+ return DefWindowProcW(h,m,w,l);
+}
+inline void show(POINT anchor){
+ if(window&&IsWindowVisible(window)){dismiss();return;}
+ MONITORINFO info{sizeof info};
+ if(!GetMonitorInfoW(MonitorFromPoint(anchor,MONITOR_DEFAULTTONEAREST),&info))return;
+ RECT b=info.rcWork;
+ if(!window){
+  WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=className;
+  wc.style=CS_DROPSHADOW;wc.lpfnWndProc=proc;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+  if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return;
+  window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,className,L"Питание",WS_POPUP,
+    anchor.x,anchor.y,1,1,nullptr,nullptr,wc.hInstance,nullptr);
+  if(!window)return;
+ }
+ SetWindowPos(window,nullptr,(b.left+b.right)/2,(b.top+b.bottom)/2,1,1,SWP_NOACTIVATE|SWP_NOZORDER);
+ float s=GetDpiForWindow(window)/96.f;view.s=s;
+ int w=int(roundf(496*s)),h=int(roundf(224*s)),radius=int(roundf(2*skinRadius(26)*s));
+ HRGN region=CreateRoundRectRgn(0,0,w+1,h+1,radius,radius);
+ if(region&&!SetWindowRgn(window,region,FALSE))DeleteObject(region);
+ selected=hover=pressed=focus=None;page=Page::Actions;readyAt=0;rendering=false;
+ animate();
+ SetWindowPos(window,HWND_TOPMOST,(b.left+b.right-w)/2,(b.top+b.bottom-h)/2,w,h,SWP_SHOWWINDOW);
+ SetForegroundWindow(window);SetFocus(window);
+ InvalidateRect(window,nullptr,FALSE);UpdateWindow(window);
+}
+inline void show(){POINT p{};GetCursorPos(&p);show(p);}
+}

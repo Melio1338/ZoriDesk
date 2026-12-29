@@ -1,0 +1,230 @@
+#pragma once
+#include "paint.h"
+#include "media.h"
+#include <windowsx.h>
+#include <endpointvolume.h>
+
+ComPtr<IAudioEndpointVolume> audioDevice();
+extern float level;
+extern bool muted;
+PCWSTR soundSymbol();
+void syncPanels();
+
+namespace Player {
+inline HWND window{};
+inline Canvas view;
+inline ZoriDeskMedia::State state;
+inline int hot=-1,pressed=-1;
+inline constexpr UINT_PTR entrance=1;
+inline constexpr wchar_t className[]=L"ZoriDeskPlayer";
+inline ULONGLONG started{};
+inline POINT finalPos{};
+inline float reveal=1;
+inline constexpr UINT_PTR audioTimer=2;
+inline ComPtr<IAudioEndpointVolume> output;
+inline int wheel=0,lastPercent=-1;
+inline bool lastMute=false;
+inline Box trackBox(){return rect(65,176,view.w-139,6);}
+inline void reflectVolume(){
+ int n=output?int(lround(level*100)):-1;
+ if(n!=lastPercent||lastMute!=::muted){
+  lastPercent=n;lastMute=::muted;
+  InvalidateRect(window,nullptr,FALSE);
+ }
+}
+inline void readVolume(){
+ output=audioDevice();
+ float v=0;BOOL mute=FALSE;
+ if(output&&SUCCEEDED(output->GetMasterVolumeLevelScalar(&v))&&SUCCEEDED(output->GetMute(&mute))){
+  if(level!=v||::muted!=(mute!=FALSE)){level=v;::muted=mute!=FALSE;syncPanels();}
+ }else output.Reset();
+ reflectVolume();
+}
+inline void changeVolume(int percent,bool toggle=false){
+ if(!output)return;
+ float v=std::clamp(percent,0,100)/100.f;
+ if(!toggle&&v!=level){
+  if(FAILED(output->SetMasterVolumeLevelScalar(v,nullptr))){readVolume();return;}
+  level=v;
+ }
+ if(toggle||(::muted&&v>0)){
+  if(FAILED(output->SetMute(!::muted,nullptr))){syncPanels();readVolume();return;}
+  ::muted=!::muted;
+ }
+ syncPanels();reflectVolume();
+}
+
+inline void update(){
+ if(!window||!IsWindowVisible(window))return;
+ state=ZoriDeskMedia::snapshot();
+ if(!state.available&&hot<3)hot=-1;
+ InvalidateRect(window,nullptr,FALSE);
+}
+inline void dismiss(){
+ if(!window)return;
+ KillTimer(window,entrance);
+ KillTimer(window,audioTimer);output.Reset();
+ if(GetCapture()==window)ReleaseCapture();
+ if(IsWindowVisible(window))ShowWindow(window,SW_HIDE);
+ view.release();state={};hot=pressed=-1;
+}
+inline void destroy(){
+ if(!window)return;
+ dismiss();DestroyWindow(window);window=nullptr;
+ UnregisterClassW(className,GetModuleHandleW(nullptr));
+}
+
+// 0 previous, 1 play/pause, 2 next, 3 dismiss, 4 mute, 5 master volume.
+inline Box button(int id){
+ if(id==4)return rect(17,161,36,36);
+ if(id==5)return pad(trackBox(),-10);
+ if(id==3)return rect(view.w-46,16,30,30);
+ float r=id==1?25.f:20.f;
+ return rect(view.w/2+(id-1)*68-r,119-r,2*r,2*r);
+}
+inline int hitTest(float x,float y){
+ for(int i=state.available?0:3;i<=(output?5:3);i++)if(inside(button(i),x,y))return i;
+ return -1;
+}
+inline unsigned tint(unsigned a,unsigned b,unsigned amount){
+ unsigned result=0;
+ for(int i=0;i<24;i+=8)result|=((((a>>i)&255)*(100-amount)+((b>>i)&255)*amount)/100)<<i;
+ return result;
+}
+inline void paint(){
+ auto p=palette();auto& c=view;
+ if(!c.begin(window,p.dash))return;
+ unsigned soft=tint(p.ink,p.dash,25),muted=tint(p.ink,p.dash,52);
+ c.line(rect(.6f,.6f,c.w-1.2f,c.h-1.2f),22,tint(p.dash,p.ink,12));
+ Box art=rect(19,19,60,60);
+ c.fill(art,14,p.field);
+ if(state.available){
+  c.fill(art,14,p.accent,.20f);
+  auto disc=[&](float r,unsigned col){c.fill(rect(49-r,49-r,r*2,r*2),r,col);};
+  disc(23.5f,prefs.theme==2?p.ink:p.panel);
+  for(float r:{20.f,17.f,14.f})
+   c.rt->DrawEllipse(D2D1::Ellipse({49,49},r,r),c.color(0xffffff,.16f),.85f);
+  disc(10,p.accent);disc(2.7f,p.back);
+ }else c.glyph(L"\uE8D6",art,26,soft);
+ const auto label=state.available?
+   (state.title.empty()?std::wstring(L"Без названия"):state.title):std::wstring(L"Нет активного плеера");
+ const auto detail=state.available?
+   (state.artist.empty()?std::wstring(state.playing?L"Воспроизводится":L"На паузе"):state.artist)
+   :std::wstring(L"Запустите музыку или видео");
+ c.text(label,rect(94,24,c.w-148,26),16,p.ink,true,true);
+ c.text(detail,rect(94,50,c.w-114,22),13,soft,false,true);
+ const wchar_t* symbols[]={L"\uE892",state.playing?L"\uE769":L"\uE768",L"\uE893",L"\uE711"};
+ for(int i=0;i<4;i++){
+  auto b=button(i);bool active=i==hot,down=active&&i==pressed;
+  unsigned ink=state.available||i==3?p.ink:muted;
+  if(i==1&&state.available){
+   ink=prefs.theme==2?0xffffff:p.panel;
+   c.fill(b,25,p.accent);
+  }else c.fill(b,width(b)*.5f,p.field,i==3||state.available?1.f:.46f);
+  if(active)c.fill(b,width(b)*.5f,ink,down?.23f:.11f);
+  c.glyph(symbols[i],b,(i==1?21:i==3?12:17)-(down?2:0),ink);
+ }
+ auto track=trackBox();
+ bool active=hot==5||pressed==5;
+ c.fill(button(4),18,p.field);
+ if(hot==4)c.fill(button(4),18,p.ink,pressed==4?.23f:.11f);
+ c.glyph(output?soundSymbol():L"\uE74F",button(4),17,output?p.ink:muted);
+ c.fill(track,3,p.ink,.17f);
+ if(output){
+  float filled=width(track)*level,r=active?7.f:5.f;
+  unsigned color=::muted?muted:p.accent;
+  if(filled>0)c.fill(rect(track.left,track.top,filled,height(track)),3,color);
+  c.fill(rect(track.left+filled-r,179-r,2*r,2*r),r,color);
+ }
+ c.text(output?std::to_wstring(int(lround(level*100)))+L"%":L"—",rect(c.w-64,164,50,30),13,output&&!::muted?soft:muted,true);
+ if(reveal<1)c.fill(rect(0,0,c.w,c.h),0,p.dash,(1-reveal)*.5f);
+ c.end();
+}
+inline LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_PAINT){
+  PAINTSTRUCT ps;BeginPaint(h,&ps);if(IsWindowVisible(h))paint();EndPaint(h,&ps);return 0;
+ }
+ if(m==WM_ERASEBKGND)return 1;
+ if(m==WM_CLOSE||(m==WM_ACTIVATE&&LOWORD(w)==WA_INACTIVE)||(m==WM_KEYDOWN&&w==VK_ESCAPE)){
+  dismiss();return 0;
+ }
+ if(m==WM_TIMER&&w==audioTimer){
+  if(IsWindowVisible(h)&&pressed!=5)readVolume();
+  return 0;
+ }
+ if(m==WM_MOUSEWHEEL){
+  wheel+=GET_WHEEL_DELTA_WPARAM(w);
+  int steps=wheel/WHEEL_DELTA;wheel%=WHEEL_DELTA;
+  if(steps)changeVolume(int(lround(level*100))+steps*2);
+  return 0;
+ }
+ if(m==WM_KEYDOWN&&(w==VK_UP||w==VK_DOWN||w=='M')){
+  if(w!='M'||!(l&(1LL<<30)))changeVolume(int(lround(level*100))+(w==VK_UP?2:-2),w=='M');
+  return 0;
+ }
+ if(m==WM_TIMER&&w==entrance){
+  if(!IsWindowVisible(h)){KillTimer(h,entrance);return 0;}
+  float u=1-std::min(1.f,float(GetTickCount64()-started)*prefs.speed/14500.f);
+  reveal=1-u*u*u;
+  SetWindowPos(h,nullptr,finalPos.x,finalPos.y-int(roundf(8*view.s*(1-reveal))),0,0,
+               SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOZORDER);
+  if(!u)KillTimer(h,entrance);
+  InvalidateRect(h,nullptr,FALSE);return 0;
+ }
+ if(m==WM_KEYDOWN&&state.available&&!(l&(1LL<<30))){
+  if(w==VK_SPACE||w==VK_RETURN||w==VK_LEFT||w==VK_RIGHT){
+   ZoriDeskMedia::action(w==VK_LEFT?-1:w==VK_RIGHT?1:0);return 0;
+  }
+ }
+ if(m==WM_MOUSELEAVE){hot=-1;InvalidateRect(h,nullptr,FALSE);return 0;}
+ if(m==WM_CAPTURECHANGED){pressed=-1;InvalidateRect(h,nullptr,FALSE);return 0;}
+ if(m==WM_MOUSEMOVE||m==WM_LBUTTONDOWN||m==WM_LBUTTONUP){
+  int i=hitTest(GET_X_LPARAM(l)/view.s,GET_Y_LPARAM(l)/view.s);
+  if(i!=hot){
+   hot=i;TRACKMOUSEEVENT track{sizeof track,TME_LEAVE,h,0};TrackMouseEvent(&track);
+   InvalidateRect(h,nullptr,FALSE);
+  }
+  if(m==WM_LBUTTONDOWN&&i>=0){pressed=i;SetCapture(h);InvalidateRect(h,nullptr,FALSE);}
+  if(pressed==5&&GetCapture()==h){
+   auto b=trackBox();
+   int n=std::clamp(int(lround((GET_X_LPARAM(l)/view.s-b.left)*100/width(b))),0,100);
+   if(n!=lastPercent||(::muted&&n>0))changeVolume(n);
+  }
+  if(m==WM_LBUTTONUP){
+   bool click=i>=0&&i==pressed;pressed=-1;
+   if(GetCapture()==h)ReleaseCapture();
+   if(click){if(i==3)dismiss();else if(i==4)changeVolume(0,true);else if(i<3)ZoriDeskMedia::action(i-1);}
+  }
+  return 0;
+ }
+ return DefWindowProcW(h,m,w,l);
+}
+inline void show(POINT anchor){
+ if(window&&IsWindowVisible(window)){dismiss();return;}
+ if(!window){
+  WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=className;
+  wc.style=CS_DROPSHADOW;wc.lpfnWndProc=proc;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+  if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return;
+  window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,className,L"Медиаплеер",WS_POPUP,
+                         anchor.x,anchor.y,1,1,nullptr,nullptr,wc.hInstance,nullptr);
+  if(!window)return;
+ }
+ MONITORINFO info{sizeof info};
+ if(!GetMonitorInfoW(MonitorFromPoint(anchor,MONITOR_DEFAULTTONEAREST),&info))return;
+ auto b=info.rcMonitor;
+ SetWindowPos(window,nullptr,anchor.x,anchor.y,1,1,SWP_NOACTIVATE|SWP_NOZORDER);
+ float s=GetDpiForWindow(window)/96.f;view.s=s;
+ int margin=int(roundf(9*s)),w=int(roundf(360*s)),h=int(roundf(212*s)),radius=int(roundf(46*s));
+ finalPos={std::max(b.left+margin,std::min(anchor.x-w/2,b.right-w-margin)),
+           std::max(b.top+margin,std::min(anchor.y+margin,b.bottom-h-margin))};
+ HRGN region=CreateRoundRectRgn(0,0,w+1,h+1,radius,radius);
+ if(region&&!SetWindowRgn(window,region,FALSE))DeleteObject(region);
+ state=ZoriDeskMedia::snapshot();hot=pressed=-1;
+ wheel=0;readVolume();SetTimer(window,audioTimer,1100,nullptr);
+ BOOL allow=TRUE;SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&allow,0);
+ started=GetTickCount64();
+ reveal=allow&&prefs.animations&&SetTimer(window,entrance,12,nullptr)?0.f:1.f;
+ SetWindowPos(window,HWND_TOPMOST,finalPos.x,finalPos.y-int(8*s*(1-reveal)),w,h,SWP_SHOWWINDOW);
+ SetForegroundWindow(window);SetFocus(window);InvalidateRect(window,nullptr,FALSE);UpdateWindow(window);
+}
+}

@@ -1,0 +1,17 @@
+/src/build/
+/src/portable/
+**/Data/
+*.ini
+*.ini.*
+*.dat
+*.exe
+*.obj
+*.res
+*.pdb
+*.log
+*.png
+*.zip
+*.mp4
+*.yaml
+*.yml
+/tests/timer/testparts.h
