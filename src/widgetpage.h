@@ -40,10 +40,13 @@ inline void widgets(Palette p){
    {L"Авто",L"Точки",L"Номера"},
    {L"Оба",L"Приём",L"Отдача"},
    {L"Полный",L"Число",L"Значок"},
-   {L"Полный",L"Значок",L"Заливка"}
+   {L"Полный",L"Значок",L"Заливка"},
+   {L"Полный",L"Число",L"Точки"},
+   {L"Шкала",L"Процент",L"Точки"}
   };
   int group=id==WStats?1:id==WClock?2:id==WMusic?3:id==WDesks?4:id==WNetwork?5:
-   id==WCalendar||id==WTodos||id==WFocus||id==WStopwatch||id==WVolume||id==WBattery||id==WCountdown?6:id==WFind?7:0;
+   id==WBattery?8:id==WDisk||id==WDay?9:
+   id==WCalendar||id==WTodos||id==WFocus||id==WStopwatch||id==WVolume||id==WCountdown?6:id==WFind?7:0;
   for(int j=0;j<3;j++){
    Box b=rect(256+j*85.f,y+5,82,29);bool on=prefs.mode[id]==j;
    if(on)cv.fill(b,10,p.chips);

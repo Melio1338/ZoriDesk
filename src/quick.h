@@ -1,5 +1,6 @@
 #pragma once
 #include <netlistmgr.h>
+#include "audiowatch.h"
 // A small, on-demand quick settings flyout. The system controls the devices.
 HWND fly;
 Canvas qc;
@@ -17,18 +18,22 @@ void volumeWheel(int amount){
  if(n)volume(n);
 }
 ComPtr<IAudioEndpointVolume> audioDevice(){
+ if(AudioWatch::endpoint)return AudioWatch::endpoint;
  ComPtr<IMMDeviceEnumerator> en;ComPtr<IMMDevice> dev;ComPtr<IAudioEndpointVolume> volume;
  if(SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator),NULL,CLSCTX_ALL,IID_PPV_ARGS(&en)))&&
  SUCCEEDED(en->GetDefaultAudioEndpoint(eRender,eMultimedia,&dev)))
   dev->Activate(__uuidof(IAudioEndpointVolume),CLSCTX_ALL,nullptr,&volume);
  return volume;
 }
-void status(){
+void readSound(){
  auto d=audioDevice();BOOL mute=FALSE;
  if(d){d->GetMasterVolumeLevelScalar(&level);if(SUCCEEDED(d->GetMute(&mute)))muted=mute!=FALSE;}
+}
+void readNetwork(){
  ComPtr<INetworkListManager> net;VARIANT_BOOL on=0;
  if(SUCCEEDED(CoCreateInstance(CLSID_NetworkListManager,nullptr,CLSCTX_ALL,IID_PPV_ARGS(&net)))&&SUCCEEDED(net->get_IsConnectedToInternet(&on)))online=on!=0;
 }
+void status(){readSound();readNetwork();}
 PCWSTR soundSymbol(){return muted||level<.001f?L"\uE74F":level<.34f?L"\uE993":level<.67f?L"\uE994":L"\uE995";}
 PCWSTR netSymbol(){return online?L"\uE839":L"\uE774";}
 void dismissQuick(){

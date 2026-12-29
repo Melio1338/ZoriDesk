@@ -60,7 +60,8 @@ void systemPanel(int id,POINT p){
   name=L"Уведомления";detail=L"Центр уведомлений Windows";
   rows={{19,L"Уведомления Windows"},{20,L"Параметры уведомлений"},{21,L"Таймер концентрации"}};
  }
- int choice=panelMenu(control,move(rows),p,name,detail);
+ int graph=id==WStats?WStats:id==WNetwork&&prefs.placement[WNetwork]?WNetwork:0;
+ int choice=panelMenu(control,move(rows),p,name,detail,graph);
  PCWSTR uri=nullptr;
  switch(choice){
   case 1:{auto d=audioDevice();if(d&&SUCCEEDED(d->SetMute(!muted,nullptr)))muted=!muted;syncPanels();break;}

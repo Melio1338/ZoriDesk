@@ -17,11 +17,12 @@ PCWSTR symbolFor(const wstring& text){
 }
 struct State {
  wstring heading,detail;
+ int graph=0;
  Canvas c;
  vector<pair<int,wstring>> items;
  int hot=-1,first=0,limit=0,result=0,down=-1;
  bool done=false;
- float y(int i){float a=heading.empty()?7.f:74.f;for(int k=first;k<i;k++)a+=items[k].first?36:9;return a;}
+ float y(int i){float a=heading.empty()?7.f:graph?148.f:74.f;for(int k=first;k<i;k++)a+=items[k].first?36:9;return a;}
  int at(float py){for(int i=first;i<limit;i++)if(items[i].first&&py>=y(i)&&py<y(i)+36)return i;return -1;}
 };
 LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
@@ -36,8 +37,20 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
    c.line(rect(.5f,.5f,c.w-1,c.h-1),skinRadius(15),t.chips,1);
    if(!s->heading.empty()){
     c.text(s->heading,rect(19,9,c.w-38,28),17,t.ink,true,true);
-    c.text(s->detail,rect(19,35,c.w-38,24),13,t.sub,false,true);
-    c.fill(rect(18,65,c.w-36,1),0,t.ink,.14f);
+    auto& subtitle=s->graph==WStats?systemText:s->graph==WNetwork?rateText:s->detail;
+    c.text(subtitle,rect(19,35,c.w-38,24),13,t.sub,false,true);
+    if(s->graph){
+     bool cpu=s->graph==WStats;auto& series=cpu?loadHistory:netHistory;
+     float peak=cpu?100.f:1.f;
+     if(!cpu)for(int i=0;i<series.size;i++)peak=max(peak,max(series.at(0,i),series.at(1,i)));
+     for(int j=0;j<2;j++){
+      float y=62+36.f*j;
+      c.text(cpu?(j?L"RAM":L"CPU"):(j?L"Отдача":L"Приём"),rect(19,y,63,32),12,t.sub,true,true);
+      c.fill(rect(84,y,c.w-104,32),8,t.ink,.055f);
+      series.draw(c,j,rect(89,y+5,c.w-114,22),j?t.ink:t.accent,peak);
+     }
+    }
+    c.fill(rect(18,s->graph?139.f:65.f,c.w-36,1),0,t.ink,.14f);
    }
    s->limit=s->first;
    for(int i=s->first;i<int(a.size());i++){
@@ -55,6 +68,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   }
   EndPaint(h,&ps);return 0;
  }
+ if(m==WM_TIMER&&w==1){InvalidateRect(h,nullptr,FALSE);return 0;}
  if(m==WM_CLOSE||m==WM_ACTIVATE&&LOWORD(w)==WA_INACTIVE){s->done=true;return 0;}
  if(m==WM_KEYDOWN){
   if(w==VK_ESCAPE)s->done=true;
@@ -83,9 +97,9 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  return DefWindowProc(h,m,w,l);
 }
 }
-int panelMenu(HWND owner,vector<pair<int,wstring>> items,POINT p,wstring heading,wstring detail){
+int panelMenu(HWND owner,vector<pair<int,wstring>> items,POINT p,wstring heading,wstring detail,int graph=0){
  if(menuActive||items.empty())return 0;
- Popup::State state;state.items=move(items);state.heading=move(heading);state.detail=move(detail);
+ Popup::State state;state.items=move(items);state.heading=move(heading);state.detail=move(detail);state.graph=graph;
  WNDCLASS wc{};wc.style=CS_DROPSHADOW;wc.lpfnWndProc=Popup::proc;wc.hInstance=GetModuleHandle(nullptr);
  wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=L"ZoriDeskMenu";RegisterClass(&wc);
  HWND h=CreateWindowEx(WS_EX_TOOLWINDOW|WS_EX_TOPMOST,wc.lpszClassName,L"ZoriDesk",WS_POPUP,p.x,p.y,1,1,owner,nullptr,wc.hInstance,&state);
@@ -99,6 +113,7 @@ int panelMenu(HWND owner,vector<pair<int,wstring>> items,POINT p,wstring heading
  auto region=CreateRoundRectRgn(0,0,width+1,height+1,int(2*skinRadius(15)*scale),int(2*skinRadius(15)*scale));
  if(region&&!SetWindowRgn(h,region,FALSE))DeleteObject(region);
  SetWindowPos(h,HWND_TOPMOST,x,y,width,height,SWP_SHOWWINDOW);SetForegroundWindow(h);SetFocus(h);UpdateWindow(h);
+ if(graph)SetTimer(h,1,1800,nullptr);
  MSG msg{};
  while(!state.done){
   auto r=GetMessage(&msg,nullptr,0,0);
@@ -107,6 +122,7 @@ int panelMenu(HWND owner,vector<pair<int,wstring>> items,POINT p,wstring heading
   TranslateMessage(&msg);DispatchMessage(&msg);
  }
  bool restore=GetForegroundWindow()==h;
+ if(graph)KillTimer(h,1);
  DestroyWindow(h);menuActive=false;
  if(owner==ov&&opened){if(restore)SetForegroundWindow(ov);else SetTimer(ov,2,150,nullptr);}
  return state.result;

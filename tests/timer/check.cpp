@@ -18,7 +18,10 @@ struct Task{bool checked;};
 vector<Task> tasks;
 void read(){}
 void redraw(){}
-void syncPanels(){}
+enum {WFocus,WStopwatch,WCountdown};
+struct {int placement[3]{};} prefs;
+int updates=0;
+void syncPanels(){++updates;}
 BOOL play(const wchar_t* pcm,void*,DWORD flags){
  if(!pcm){playing=false;return TRUE;}
  assert(!playing);
@@ -37,7 +40,7 @@ BOOL play(const wchar_t* pcm,void*,DWORD flags){
 #define KillTimer(h,id) (delayMs=0)
 #define SetTimer(h,id,time,cb) (delayMs=(time))
 #include "testparts.h"
-int main(){
+int main(){pulse();assert(!updates);prefs.placement[WCountdown]=1;pulse();assert(updates==1);
  key(VK_DELETE);key(VK_RETURN);assert(!countdown.start&&!timerLimit()&&!alarms);
  key(VK_RIGHT);key(VK_NUMPAD5);key('9');assert(timerLimit()==59000);
  key('4');assert(timerSeconds==59);key(VK_BACK);key('7');assert(timerSeconds==57);
@@ -58,4 +61,5 @@ int main(){
  destroy();assert(!playing&&!fallback);
  puts("PASS: numeric input, overflow, backspace, bounds, pause, timing, reset, restart, async PCM and shutdown");
 }
+
 

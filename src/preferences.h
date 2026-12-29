@@ -259,6 +259,8 @@ inline void paint(HWND h){
   cv.fill(iconButton,12,p.card);
   if(add(iconButton,AppIcon,0,10))cv.fill(iconButton,12,p.fg,.10f);
   ring(iconButton,10);
+  static unsigned cached=0;
+  if(cached!=Launcher::revision){cv.images.erase(L"@launcher");cached=Launcher::revision;}
   Launcher::draw(cv,46,547,21);
   cv.text(L"Значок приложений…",rect(66,530,190,34),14,p.fg,true,true);
  }else cv.text(L"Изменения сохраняются сразу",rect(27,530,375,34),13,p.sub,false,true);

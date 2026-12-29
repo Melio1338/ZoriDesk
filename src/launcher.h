@@ -3,6 +3,7 @@
 #pragma comment(lib,"comdlg32.lib")
 int menu(HWND,vector<pair<int,wstring>>,POINT);
 namespace Launcher {
+inline unsigned revision=0;
 inline int mode=-1;
 inline vector<BYTE> rgba;
 inline UINT w=0,h=0;
@@ -76,7 +77,8 @@ inline void choose(HWND owner,Canvas& c){
    MessageBoxW(owner,L"Не удалось сохранить PNG. Выберите изображение до 24 мегапикселей.",L"ZoriDesk",MB_ICONWARNING);return;
   }
  }else vector<BYTE>().swap(rgba);
- mode=n;
+ mode=n;++revision;
+ if(prefWindow)InvalidateRect(prefWindow,nullptr,FALSE);
  if(!WritePrivateProfileStringW(L"Launcher",L"Style",to_wstring(mode).c_str(),settingsPath.c_str()))
   MessageBoxW(owner,L"Выбранный вид действует до перезапуска. Не удалось сохранить настройки.",L"ZoriDesk",MB_ICONWARNING);
  c.images.erase(L"@launcher");screen.images.erase(L"@launcher");

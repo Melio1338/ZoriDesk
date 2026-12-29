@@ -26,7 +26,7 @@
 #include <chrono>
 #include "frameclock.h"
 constexpr UINT command=WM_APP+1,ready=WM_APP+2,iconsDone=WM_APP+3,appbar=WM_APP+4;
-enum Action{Toggle=1,Show,Grid,Quit,Dismiss,Reload,Tick,Rebuild,PreferencesPage,WidgetPage,ThemePage,TrayPage,MusicPage,StylePage,PowerPage,AppearancePage,CalendarPage,TodosPage,NotesPage,FocusPage,StopwatchPage,CountdownPage,FindPage};
+enum Action{Toggle=1,Show,Grid,Quit,Dismiss,Reload,Tick,Rebuild,PreferencesPage,WidgetPage,ThemePage,TrayPage,MusicPage,StylePage,PowerPage,AppearancePage,CalendarPage,TodosPage,NotesPage,FocusPage,StopwatchPage,CountdownPage,FindPage,AppIconPage};
 extern HWND prefWindow;
 void openPreferences();
 void clearDash();
@@ -579,6 +579,7 @@ void togglePin(App a){
 #include "popup.h"
 void run(App a){if(launchApp(a))hide(false);else tip(L"Не удалось запустить приложение");}
 void context(Hit b){
+ if(b.k==AllApps){post(AppIconPage);return;}
  POINT p;GetCursorPos(&p);
  if(b.k==Workspace||b.k==NewDesk){
   if(b.k==Workspace&&desks.count()>1&&menu(ov,{{1,L"Закрыть рабочий стол "+to_wstring(b.i+1)}},p)==1){
@@ -1056,6 +1057,25 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   }
   return 0;
  }
+ if(m==AudioWatch::message){
+  auto events=AudioWatch::events;if(!events||exiting)return 0;
+  events->pending=false;
+  const bool changed=events->deviceChanged.exchange(false);
+  if(changed){
+   wheelAudio.Reset();sliderDevice.Reset();if(sliding&&GetCapture()==fly)ReleaseCapture();
+   AudioWatch::bind();
+  }
+  if(sliding)return 0;
+  auto oldLevel=level;auto oldMute=muted;
+  readSound();
+  if(changed||oldLevel!=level||oldMute!=muted){
+   syncPanels();
+   if(IsWindowVisible(fly))InvalidateRect(fly,nullptr,FALSE);
+   if(IsWindowVisible(Player::window)){if(changed)Player::readVolume();else Player::reflectVolume();}
+   if(opened)InvalidateRect(ov,nullptr,FALSE);
+  }
+  return 0;
+ }
  if(m==mediaChanged){nowPlaying=ZoriDeskMedia::snapshot();Player::update();syncPanels();if(opened)InvalidateRect(ov,nullptr,FALSE);return 0;}
  if(m==trayEvent){trayClick(l);return 0;}
  if(m==Switcher::msg){Switcher::step(int(w));return 0;}
@@ -1071,6 +1091,10 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   else if(w==Dismiss)hide();
   else if(w==Grid||w==Toggle||w==Show)show(w==Grid);
   else if(w>=CalendarPage&&w<=CountdownPage){hide(false);dismissQuick();Player::dismiss();Productivity::show(int(w-CalendarPage),l);}
+  else if(w==AppIconPage){
+   hide(false);Launcher::choose(control,Resident::c);
+   if(Resident::wnd)InvalidateRect(Resident::wnd,nullptr,FALSE);
+  }
   else if(w==FindPage){if(!opened||motion.closing())show(true);else if(!grid)switchGrid(true);Finder::focus();}
   else if(w==PowerPage){hide(false);dismissQuick();Player::dismiss();ZoriDeskPower::show();}
   else if(w==PreferencesPage||w==WidgetPage||w==ThemePage||w==StylePage||w==AppearancePage){
@@ -1127,7 +1151,15 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
    ++cycles;
    bool reconcile=!shellEvent||!fgEvents||ZoriDeskCoverage::retry||cycles%7==0;
    if(reconcile&&!menuActive)checkFullscreen();
-   if(!sliding&&!wheelAudio&&cycles%4==0&&(prefs.placement[WVolume]||prefs.placement[WQuick]||IsWindowVisible(fly))){auto m=muted,on=online;auto lv=level;status();if(m!=muted||on!=online||lv!=level){syncPanels();if(IsWindowVisible(fly))InvalidateRect(fly,nullptr,FALSE);}}
+   if(cycles%4==0){
+    auto wasMuted=muted,wasOnline=online;auto lv=level;
+    if(!AudioWatch::endpoint&&!sliding&&!wheelAudio&&(prefs.placement[WVolume]||prefs.placement[WQuick]||IsWindowVisible(fly))){
+     if(AudioWatch::events)AudioWatch::bind();
+     readSound();
+    }
+    if(prefs.placement[WQuick]||IsWindowVisible(fly))readNetwork();
+    if(wasMuted!=muted||wasOnline!=online||lv!=level){syncPanels();if(IsWindowVisible(fly))InvalidateRect(fly,nullptr,FALSE);}
+   }
    static wstring last;auto time=clockText();if(time!=last){syncPanels();last=time;}
    if(reconcile||stock.empty()||any_of(stock.begin(),stock.end(),[](HWND bar){return !IsWindow(bar)||IsWindowVisible(bar);}))
     stockBars(false);
@@ -1177,7 +1209,22 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,LPWSTR arg,int){
  if(args.find(L"--guard ")==0)return watch(wcstoul(arg+8,nullptr,10));
  if(args.find(L"--native-tray ")==0){POINT a{};return swscanf_s(arg+14,L"%ld %ld",&a.x,&a.y)==2?showNativeTray(a):2;}
  int act=args==L"--timer"?CountdownPage:args==L"--find"?FindPage:args==L"--calendar"?CalendarPage:args==L"--tasks"?TodosPage:args==L"--notes"?NotesPage:args==L"--focus"?FocusPage:args==L"--stopwatch"?StopwatchPage:args==L"--appearance"?AppearancePage:args==L"--power"?PowerPage:args==L"--style"?StylePage:args==L"--widgets"?WidgetPage:args==L"--themes"?ThemePage:args==L"--tray"?TrayPage:args==L"--music"?MusicPage:args==L"--settings"?PreferencesPage:args==L"--quit"?Quit:args==L"--apps"?Grid:args==L"--hide"?Dismiss:args==L"--overview"?Show:Toggle;
- if(HWND existing=FindWindow(controlClass,nullptr)){DWORD id;GetWindowThreadProcessId(existing,&id);AllowSetForegroundWindow(id);PostMessage(existing,command,act,0);return 0;}
+ if(HWND existing=FindWindow(controlClass,nullptr)){
+  DWORD id=0;GetWindowThreadProcessId(existing,&id);
+  if(args.empty()){
+   HANDLE active=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,id);
+   if(active){
+    wchar_t other[4096]{},here[4096]{};DWORD cap=4096;
+    bool different=QueryFullProcessImageNameW(active,0,other,&cap)&&GetModuleFileNameW(nullptr,here,4096)&&_wcsicmp(other,here);
+    CloseHandle(active);
+    if(different){
+     MessageBoxW(nullptr,L"Уже запущена другая копия ZoriDesk. Закройте её через Ctrl + Alt + F12 и откройте эту версию снова.",L"ZoriDesk",MB_ICONINFORMATION);
+     return 0;
+    }
+   }
+  }
+  AllowSetForegroundWindow(id);PostMessage(existing,command,act,0);return 0;
+ }
  if(act==Quit||act==Dismiss)return 0;
  preview=args==L"--preview";
  CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);
@@ -1218,6 +1265,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,LPWSTR arg,int){
   guardStarted=startGuard();stockBars(false);registerTray();trackFullscreen(true);
  }
  SetTimer(control,3,1800,nullptr);
+ if(!preview){AudioWatch::start(control);readSound();}
  widgetSettings();syncPanels();
  if(act>=PreferencesPage)post(act);
  if(act==Show||act==Grid||preview)post(act==Grid?Grid:Show);
@@ -1234,7 +1282,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,LPWSTR arg,int){
   }else if(GetMessage(&msg,nullptr,0,0)<=0)break;
   TranslateMessage(&msg);DispatchMessage(&msg);
  }
- exiting=true;wheelAudio.Reset();Productivity::destroy();WinTap::stop();Switcher::end(false);ZoriDeskPower::destroy();ZoriDeskMedia::stop();Player::destroy();if(trayWorker)CloseHandle(trayWorker);flushPrefs();unregisterTray();closePreferences();trackFullscreen(false);UnregisterHotKey(control,1);UnregisterHotKey(control,2);UnregisterHotKey(control,3);UnregisterHotKey(control,4);
+ exiting=true;AudioWatch::stop();sliderDevice.Reset();wheelAudio.Reset();Productivity::destroy();WinTap::stop();Switcher::end(false);ZoriDeskPower::destroy();ZoriDeskMedia::stop();Player::destroy();if(trayWorker)CloseHandle(trayWorker);flushPrefs();unregisterTray();closePreferences();trackFullscreen(false);UnregisterHotKey(control,1);UnregisterHotKey(control,2);UnregisterHotKey(control,3);UnregisterHotKey(control,4);
  if(Resident::wnd){DestroyWindow(Resident::wnd);Resident::c.release();}
  hide(false);removePanels();stockBars(true);
  {lock_guard<mutex> lock(lockApps);stopping=true;}cv.notify_all();if(loader.joinable())loader.join();

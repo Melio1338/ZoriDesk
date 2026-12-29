@@ -121,7 +121,8 @@ inline void pulse(){
   UINT delay=countdown.start?UINT(min(1000ULL,timerLimit()-min(timerLimit(),countdown.elapsed()))):1000;
   SetTimer(window,1,max(10u,delay),nullptr);
  }else KillTimer(window,1);
- if(page>=3)redraw();syncPanels();
+ if(page>=3)redraw();
+ if(prefs.placement[WFocus]||prefs.placement[WStopwatch]||prefs.placement[WCountdown])syncPanels();
 }
 inline constexpr PCWSTR titles[]={L"Календарь",L"Задачи",L"Заметка",L"Фокус",L"Секундомер",L"Таймер"};
 inline constexpr PCWSTR icons[]={L"\uE787",L"\uE73A",L"\uE70B",L"\uE7C1",L"\uE916",L"\uE917"};

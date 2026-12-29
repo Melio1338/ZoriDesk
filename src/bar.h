@@ -52,7 +52,28 @@ wstring langText=L"RU",systemText=L"CPU  —    RAM  —";
 wstring batteryText=L"—",utcText;
 bool mediaOn=false;
 wstring rateText=L"↓ —    ↑ —",diskText=L"—";
-int cpuUse=-1,ramUse=-1,dayUse=0,diskUse=-1;
+int cpuUse=-1,ramUse=-1,dayUse=0,diskUse=-1,batteryPercent=-1;
+struct History {
+ static constexpr int capacity=32;
+ float data[2][capacity]{};
+ int size=0,next=0;
+ void add(float a,float b){
+  data[0][next]=a;data[1][next]=b;size=min(capacity,size+1);next=(next+1)%capacity;
+ }
+ float at(int row,int age)const{return data[row][(next+capacity-1-age)%capacity];}
+ void draw(Canvas& c,int row,Box b,unsigned ink,float peak)const{
+  if(!size)return;
+  float dx=width(b)/(capacity-1);
+  for(int i=0;i<size;i++){
+   float x=b.right-i*dx,y=b.bottom-clamp(at(row,i)/peak,0.f,1.f)*height(b);
+   if(!i)c.fill(rect(x-2,y-2,4,4),2,ink);
+   if(i+1<size){
+    float y2=b.bottom-clamp(at(row,i+1)/peak,0.f,1.f)*height(b);
+    c.rt->DrawLine({x,y},{x-dx,y2},c.color(ink),1.7f);
+   }
+  }
+ }
+} loadHistory,netHistory;
 wstring transferRate(ULONGLONG bytes,ULONGLONG ms){
  double k=bytes*1000./ms/1024;
  wchar_t b[36];
@@ -63,7 +84,7 @@ bool updateWidgets(){
  bool changed=false;
  auto update=[&](wstring& current,wstring next){if(next!=current){changed=true;current=move(next);}};
  auto tick=GetTickCount64();
- static ULONGLONG diskTick=0,netTick=0,in=0,out=0;
+ static ULONGLONG diskTick=0,netTick=0,in=0,out=0,interfaces=0;
  if(prefs.placement[WDay]){
   SYSTEMTIME dt{};GetLocalTime(&dt);int n=(dt.wHour*60+dt.wMinute)*100/1440;
   if(n!=dayUse){dayUse=n;changed=true;}
@@ -78,26 +99,29 @@ bool updateWidgets(){
    }
   }
  }
- if(!prefs.placement[WNetwork])netTick=0;
+ if(!prefs.placement[WNetwork]){if(netTick)netHistory={};netTick=0;}
  else if(!netTick||tick-netTick>=1400){
   PMIB_IF_TABLE2 table=nullptr;
   if(GetIfTable2(&table)==NO_ERROR){
-   ULONGLONG rx=0,tx=0;
+   ULONGLONG rx=0,tx=0,links=0;
    for(ULONG j=0;j<table->NumEntries;++j){
     auto& row=table->Table[j];
     if(!row.InterfaceAndOperStatusFlags.HardwareInterface||row.OperStatus!=IfOperStatusUp)continue;
-    rx+=row.InOctets;tx+=row.OutOctets;
+    rx+=row.InOctets;tx+=row.OutOctets;links^=row.InterfaceLuid.Value;
    }
    FreeMibTable(table);
-   if(netTick&&rx>=in&&tx>=out&&tick-netTick<12000)
+   if(netTick&&interfaces==links&&rx>=in&&tx>=out&&tick-netTick<12000){
+    netHistory.add(float(rx-in)/(tick-netTick),float(tx-out)/(tick-netTick));
     update(rateText,L"↓ "+transferRate(rx-in,tick-netTick)+L"   ↑ "+transferRate(tx-out,tick-netTick));
-   else update(rateText,L"↓ —    ↑ —");
+   }else{netHistory={};update(rateText,L"↓ —    ↑ —");}
+   interfaces=links;
    in=rx;out=tx;netTick=tick;
   }
  }
  if(prefs.placement[WBattery]){
   SYSTEM_POWER_STATUS s{};
-  update(batteryText,GetSystemPowerStatus(&s)&&s.BatteryLifePercent<=100?to_wstring(s.BatteryLifePercent)+L"%":L"Сеть");
+  batteryPercent=GetSystemPowerStatus(&s)&&s.BatteryLifePercent<=100?int(s.BatteryLifePercent):-1;
+  update(batteryText,batteryPercent>=0?to_wstring(batteryPercent)+L"%":L"Сеть");
  }
  if(prefs.placement[WUTC]){
   SYSTEMTIME t;GetSystemTime(&t);wchar_t time[20]{};swprintf_s(time,L"UTC %02d:%02d",t.wHour,t.wMinute);update(utcText,time);
@@ -127,6 +151,7 @@ bool updateWidgets(){
    if(total>lastTotal){
     auto percent=lastTotal?clamp(int(100.5-100.*(id-lastIdle)/(total-lastTotal)),0,100):-1;
     cpuUse=percent;ramUse=int(mem.dwMemoryLoad);
+    if(percent>=0)loadHistory.add(float(percent),float(ramUse));else loadHistory={};
     update(systemText,wstring(L"CPU ")+(percent<0?L"–":to_wstring(percent)+L"%")+L"    RAM "+to_wstring(mem.dwMemoryLoad)+L"%");
     lastTotal=total;lastIdle=id;lastSample=now;
    }
@@ -185,7 +210,7 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
   auto a=p?p->glow[i]:(hot==i?1.f:0.f);
   int mode=prefs.mode[i];
   bool decorate=i!=WClock&&i!=WStats&&i!=WMusic&&i!=WNetwork&&i!=WCountdown&&i!=WDesks&&
-    i!=WCalendar&&i!=WTodos&&i!=WFocus&&i!=WStopwatch&&i!=WVolume&&i!=WBattery;
+    i!=WCalendar&&i!=WTodos&&i!=WFocus&&i!=WStopwatch&&i!=WVolume&&i!=WBattery&&i!=WDay&&i!=WDisk;
   bool marked=(i==WClock&&prefs.accentClock)||(decorate&&mode==2);
   auto ink=marked?accentInk(colors.accent):colors.ink;
   float radius=prefs.style?stripRadius():y-3;
@@ -211,6 +236,20 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
     break;
    }
    case WCPU:case WRAM:case WDay:case WDisk:{
+    if((i==WDay||i==WDisk)&&mode&&len>=48){
+     int percent=i==WDay?dayUse:diskUse;
+     if(mode==1){
+      auto now=percent<0?L"—":to_wstring(percent)+L"%";
+      c.glyph(widgetGlyphs[i],rect(b.left,0,23,float(top)),13,ink);
+      c.text(now,rect(b.left+21,0,len-22,float(top)),12,ink,true);
+     }else{
+      for(int j=0;j<20;++j){
+       float dx=(len-13)/10;
+       c.fill(rect(b.left+6+(j%10)*dx,y-6+7*(j/10),min(5.f,dx-1),5),2.5f,j*5<percent?colors.accent:ink,j*5<percent?1.f:.21f);
+      }
+     }
+     break;
+    }
     if(len<72){c.glyph(widgetGlyphs[i],b,15,ink);break;}
     int n=i==WCPU?cpuUse:i==WRAM?ramUse:i==WDay?dayUse:diskUse;
     wstring s=i==WDisk?diskText:wstring(i==WCPU?L"CPU ":i==WRAM?L"RAM ":L"День ")+(n<0?L"—":to_wstring(n)+L"%");
@@ -235,6 +274,14 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
    }
    case WTheme:case WBlue:case WAudio:case WWifi:c.glyph(i==WTheme&&!lightTheme()?L"\uE706":widgetGlyphs[i],b,16,ink);break;
    case WCalendar:case WTodos:case WFocus:case WStopwatch:case WVolume:case WBattery:case WUTC:{
+    if(i==WBattery&&mode==2&&batteryPercent>=0&&len>=48){
+     for(int j=0;j<16;j++){
+      float x=b.left+5+(j%8)*(len-10)/8;
+      bool on=j*100<batteryPercent*16;
+      c.fill(rect(x,y-6+(j/8)*7.f,4.5f,4.5f),2.25f,on?(batteryPercent<16?0xf67462:colors.accent):ink,on?1.f:.24f);
+     }
+     break;
+    }
     if(len<32||(i!=WUTC&&mode==2)){c.glyph(i==WVolume?soundSymbol():widgetGlyphs[i],b,15,ink);break;}
     if(i==WUTC){c.text(utcText,b,13,ink,true);break;}
     auto label=i==WBattery?batteryText:i==WVolume?(muted?L"0%":to_wstring(int(level*100+.5f))+L"%"):Productivity::label(i-WCalendar);

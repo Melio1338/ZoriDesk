@@ -20,6 +20,9 @@ struct Slots{
   if(prefs.mode[WNetwork])sizes[WNetwork]=85.f;
   for(int j:{WCalendar,WTodos,WFocus,WStopwatch,WVolume,WBattery,WCountdown})
    if(prefs.mode[j])sizes[j]=prefs.mode[j]==2?icon:max(32.f,sizes[j]-24);
+  if(prefs.mode[WBattery]==2)sizes[WBattery]=67;
+  if(prefs.mode[WDay])sizes[WDay]=72;
+  if(prefs.mode[WDisk])sizes[WDisk]=72;
   const float h=float(top);
   float edge=prefs.style?max(4.f,stripMargin()*1.6f):6.f;
   float gap=float(prefs.spacing),used[4]{};
