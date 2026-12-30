@@ -63,6 +63,7 @@ void insert(wstring part){
 void input(wchar_t c){
  cursor=min(cursor,query.size());
  if(c==8){
+  if(GetKeyState(VK_CONTROL)&0x8000)return;
   if(selectAll){query.clear();cursor=0;}
   else if(cursor){auto pos=prev(query,cursor);query.erase(pos,cursor-pos);cursor=pos;}
   else return;
@@ -74,7 +75,7 @@ void input(wchar_t c){
  insert(wstring(1,c));
 }
 bool key(WPARAM key,bool ctrl){
- if(ctrl&&key=='F'){if(!grid){grid=true;filter();motion.begin(1,1,210);}focus();return true;}
+ if(ctrl&&(key=='F'||key=='L')){if(!grid){grid=true;filter();motion.begin(1,1,210);}focus();return true;}
  if(ctrl&&key=='V'){
   if(OpenClipboard(ov)){
    auto h=GetClipboardData(CF_UNICODETEXT);wstring snippet;
@@ -95,9 +96,24 @@ bool key(WPARAM key,bool ctrl){
   else stop();
   return true;
  }
+ if(ctrl&&key==VK_BACK){
+  size_t start=cursor;
+  while(start&&query[start-1]==' ')start=prev(query,start);
+  while(start&&query[start-1]!=' ')start=prev(query,start);
+  if(selectAll){query.clear();cursor=0;}
+  else {query.erase(start,cursor-start);cursor=start;}
+  changed();return true;
+ }
  if(key==VK_DELETE){
   if(selectAll){query.clear();cursor=0;}
-  else query.erase(cursor,ctrl?wstring::npos:next(query,cursor)-cursor);
+  else{
+   size_t end=cursor;
+   if(ctrl){
+    while(end<query.size()&&query[end]!=' ')end=next(query,end);
+    while(end<query.size()&&query[end]==' ')end=next(query,end);
+   }else end=next(query,cursor);
+   query.erase(cursor,end-cursor);
+  }
   changed();return true;
  }
  if(key==VK_HOME)cursor=0;

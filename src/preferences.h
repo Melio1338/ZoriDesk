@@ -14,14 +14,14 @@ inline float scale=1,ox=0,oy=0;
 inline int tab=0,focus=0,hover=-1,pressed=-1;
 inline bool keyboard=false,tracking=false;
 inline auto startup=ZoriStartup::State::Off;
-enum Field {Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,Reset};
+enum Field {Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,PreviewMode,Reset};
 struct Target {Box r;Field field;int choice,row;};
 inline std::vector<Target> targets;
 inline constexpr Field rows[7][13]={{Pages,Theme,Icon,Shade,Blur,Animation,Speed,Autostart,Reset},{Pages,Height,TimeOnly,Date,Full,Stock,FrameLimit,Reset},{Pages,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Reset},{Pages,Theme,Reset},
  {Pages,Style,Surface,Margin,Inset,Spacing,Radius,AccentClock,Numbers,Reset},
- {Pages,DockFinish,ShowDock,Icon,DockGap,DockRadius,DockPadding,TintDock,Indicators,DockMark,AppIcon,Reset},
+ {Pages,DockFinish,ShowDock,Icon,DockGap,DockRadius,DockPadding,TintDock,Indicators,DockMark,AppIcon,PreviewMode,Reset},
  {Pages,Skin,PowerLook,PreviewPower,Reset}};
-inline int count(){return tab==0?9:tab==1?8:tab==2?13:tab==3?3:tab==6?5:tab==5?12:10;}
+inline int count(){return tab==0?9:tab==1?8:tab==2?13:tab==3?3:tab==6?5:tab==5?13:10;}
 struct Palette {unsigned bg,card,chips,fg,sub,accent,sky;};
 inline Palette colors(){auto t=palette();return {t.back,t.card,t.chips,t.ink,t.sub,t.accent,t.sky};}
 inline void title(HWND h){
@@ -78,6 +78,14 @@ inline void change(Field f,int n){
    panelMenu(prefWindow,{{1,L"Понятно"}},pt,L"Не удалось изменить автозапуск",L"Проверьте права на папку автозагрузки");
   startup=ZoriStartup::status();redraw();return;
  }
+ if(f==PreviewMode){
+  RECT r{};GetWindowRect(prefWindow,&r);POINT pt{r.left+(r.right-r.left)/2,r.bottom-168};
+  int value=panelMenu(prefWindow,{{1,L"Не показывать"},{2,L"Только несколько окон"},{3,L"Даже одно окно"}},pt,L"Миниатюры окон",L"При наведении на значок дока");
+  if(value>=1&&value<=3){
+   prefs.dockPreviews=value-1;Resident::DockPreview::dismiss();schedulePrefs();redraw();
+  }
+  return;
+ }
  if(f==AppIcon){
   Launcher::choose(prefWindow,Resident::c);cv.images.erase(L"@launcher");
   if(Resident::wnd)InvalidateRect(Resident::wnd,nullptr,FALSE);
@@ -100,7 +108,11 @@ inline void change(Field f,int n){
  case Theme:prefs.theme=n;break;
  case PowerLook:prefs.powerLook=n;break;
  case Icon:prefs.icon=n;break;
- case Shade:if(prefs.dim==n)return;prefs.dim=n;break;
+ case Shade:
+  if(prefs.dim==n)return;
+  prefs.dim=n;schedulePrefs();redraw();
+  if(opened)InvalidateRect(ov,nullptr,FALSE);
+  return;
  case Speed:prefs.speed=n;break;
  case Height:prefs.panel=n;break;
  case Style:prefs.style=n;break;
@@ -126,7 +138,7 @@ inline void step(Field f,int d,bool cycle=false){
   int id=widgetRow(focus);editWidget(id*10+(cycle?6:1+std::clamp(prefs.mode[id]+d,0,2)));  return;
  }
  if(f==Autostart||toggle(f)){change(f,cycle?-1:(d>0));return;}
- if(f==Reset||f==AppIcon){if(cycle)change(f,0);return;}
+ if(f==Reset||f==AppIcon||f==PreviewMode){if(cycle)change(f,0);return;}
  int v=0,lo=0,hi=0,by=1;
  switch(f){
  case Pages:v=tab;hi=6;break;
@@ -285,14 +297,21 @@ inline void paint(HWND h){
   cv.fill(rect(351,534,47,26),13,on?p.accent:(lightTheme()?0xb4b4b4:0x66646a));
   cv.fill(rect(on?375.f:354.f,537,20,20),10,0xffffff);
  }else if(tab==5){
-  auto iconButton=rect(26,530,230,34);
+  auto iconButton=rect(26,530,211,34);
+  Box modeButton=rect(244,530,182,34);
+  cv.fill(modeButton,12,p.card);
+  if(add(modeButton,PreviewMode,0,11))cv.fill(modeButton,12,p.fg,.10f);
+  ring(modeButton,11);
+  PCWSTR modes[]={L"Превью · выкл.",L"Превью · группы",L"Превью · все"};
+  cv.text(modes[prefs.dockPreviews],rect(249,530,153,34),13,p.fg,true);
+  cv.glyph(L"\uE70D",rect(397,530,24,34),12,p.sub);
   cv.fill(iconButton,12,p.card);
   if(add(iconButton,AppIcon,0,10))cv.fill(iconButton,12,p.fg,.10f);
   ring(iconButton,10);
   static unsigned cached=0;
   if(cached!=Launcher::revision){cv.images.erase(L"@launcher");cached=Launcher::revision;}
   Launcher::draw(cv,46,547,21);
-  cv.text(L"Значок приложений…",rect(66,530,190,34),14,p.fg,true,true);
+  cv.text(L"Значок приложений…",rect(66,530,166,34),14,p.fg,true,true);
  }else cv.text(L"Изменения сохраняются сразу",rect(27,530,375,34),13,p.sub,false,true);
  Box reset=rect(433,531,163,32);
  if(add(reset,Reset,0,count()-1))cv.fill(reset,9,p.fg,.1f);

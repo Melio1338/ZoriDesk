@@ -27,20 +27,31 @@ bool save(){
 void reset(){current.clear();naming=false;editing.clear();original.clear();source.clear();}
 void begin(wstring id,wstring name){source=id;original=editing=name;naming=true;}
 }
+#include "match.h"
 vector<int> filtered;
+wstring alternateQuery;
+vector<wstring> searchNames;
 void filter(){
  using namespace Library;
+ alternateQuery.clear();
+ if(!query.empty()){
+  if(searchNames.size()!=apps.size()){
+   searchNames.clear();searchNames.reserve(apps.size());
+   for(auto& a:apps)searchNames.push_back(AppMatch::fold(a.name));
+  }
+  alternateQuery=AppMatch::search(searchNames,query,[](int i){
+   auto it=Library::index.find(apps[i].id);
+   return it!=Library::index.end()&&it->second.favorite;
+  },filtered);
+  page=chosen=0;return;
+ }
  filtered.clear();folders.clear();vector<int> rest;
  for(int i=0;i<int(apps.size());++i){
   auto& a=apps[i];auto it=Library::index.find(a.id);
   bool pin=it!=Library::index.end()&&it->second.favorite;
   auto folder=it==Library::index.end()?wstring():it->second.folder;
   if(!folder.empty()&&find(folders.begin(),folders.end(),folder)==folders.end())folders.push_back(folder);
-  if(!query.empty()){
-   if(FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|NORM_IGNORECASE,a.name.c_str(),-1,query.c_str(),-1,nullptr,nullptr,nullptr,0)<0)continue;
-  }else{
-   if(folder!=current&&!(pin&&current.empty()))continue;
-  }
+  if(folder!=current&&!(pin&&current.empty()))continue;
   (pin?filtered:rest).push_back(i);
  }
  if(query.empty()&&current.empty())for(int i=0;i<int(folders.size());i++)filtered.push_back(-1-i);

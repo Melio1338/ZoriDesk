@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <cstdint>
+#include <cmath>
 #include <string>
 #include <map>
 #include <set>
@@ -112,6 +113,25 @@ monitor=nullptr;
  disabled=true;popup=HWND(66);refreshWindows(&list);wnd=HWND(40);end(true);
  assert(activated==popup);disabled=false;popup=nullptr;
  activated=nullptr;refreshWindows(&list);wnd=HWND(40);end(false);assert(!activated);
+ list.resize(3);
+ list[0].hwnd=HWND(20);list[1].hwnd=HWND(30);list[2].hwnd=HWND(40);
+ assert(initialSelection(HWND(30),HWND(20),1)==2);
+ assert(initialSelection(HWND(30),HWND(20),-1)==0);
+ assert(initialSelection(HWND(35),HWND(20),1)==1);
+ assert(initialSelection(HWND(35),HWND(37),-1)==2);
+ assert(initialSelection(HWND(35),HWND(37),1)==0);
+ slots=2;pos=2;
+ float left=originX();
+ assert(cardAt(left,15)==1&&cardAt(left+pitch,15)==2);
+ assert(cardAt(left+pitch-1,30)==-1&&cardAt(left-1,30)==-1);
+ assert(cardAt(left,14)==-1&&cardAt(left,197)==-1);
+ assert(!scroll(60)&&!scroll(-60)&&pos==2);
+ assert(!scroll(-40)&&!scroll(-40)&&scroll(-40)&&pos==0);
+ assert(scroll(WHEEL_DELTA*7)&&pos==2);
+ assert(scroll(-WHEEL_DELTA*2)&&pos==1);
+ assert(!scroll(WHEEL_DELTA*3)&&pos==1);
+ assert(!scroll(45));pressedCard=HWND(30);wnd=HWND(40);end(false);
+ assert(!wheelRemainder&&!pressedCard&&list.empty());
  for(int n=1;n<300;n++){
   assert(advance(-1,n,1)==0&&advance(0,n,-1)==n-1);
   list.resize(n);slots=min(n,8);
@@ -130,7 +150,7 @@ monitor=nullptr;
  fire(VK_MENU);fire(VK_TAB);fire(VK_TAB,true);assert(fire(VK_ESCAPE)==1);assert(fire(VK_ESCAPE,true)==1);fire(VK_MENU,true);
  assert((command==vector<int>{1,2}));command.clear();
  fire(VK_CONTROL);fire(VK_MENU);assert(!fire(VK_TAB));fire(VK_TAB,true);fire(VK_MENU,true);fire(VK_CONTROL,true);assert(command.empty());
- puts("PASS: title, isolated snapshot, stale handles, delayed restore, focus timeout, new input, modal dialog, cancel, wrapping, Win+Tab, Win+E, Alt+Tab, reverse, Ctrl+Alt+Tab, Escape, native menu fallback.");
+ puts("PASS: title, isolated snapshot, stale handles, delayed restore, focus timeout, new input, modal dialog, owned app, wheel, card hit testing, cancel, wrapping, Win+Tab, Win+E, Alt+Tab, reverse, Ctrl+Alt+Tab, Escape, native menu fallback.");
 }
 
 

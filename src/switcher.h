@@ -5,6 +5,8 @@ HWND wnd{};
 Canvas c;
 vector<Win> list;
 int pos=0,slots=1;
+int wheelRemainder=0;
+HWND pressedCard{};
 HMONITOR monitor{};
 float pitch=238;
 bool live=false;
@@ -16,9 +18,36 @@ bool alive(const Win& item){
  return IsWindowVisible(item.hwnd)&&onScreen(item.hwnd)&&GetWindowThreadProcessId(item.hwnd,&pid)==item.tid&&pid==item.pid;
 }
 int advance(int origin,int count,int dir){
- return count<=0?-1:(origin+dir+count)%count;
+ if(count<=0)return -1;
+ int next=(origin+dir)%count;
+ return next<0?next+count:next;
 }
-int firstSlot(){return clamp(pos-slots/2,0,int(list.size())-slots);}
+int firstSlot(){return clamp(pos-slots/2,0,max(0,int(list.size())-slots));}
+int cardAt(float x,float y){
+ x-=originX();y-=15;
+ if(pitch<=8||x<0||x>=slots*pitch||fmodf(x,pitch)>=pitch-8||y<0||y>=182)return -1;
+ int index=firstSlot()+int(x/pitch);
+ return index<int(list.size())?index:-1;
+}
+bool scroll(int delta){
+ wheelRemainder+=delta;
+ int steps=wheelRemainder/WHEEL_DELTA;
+ wheelRemainder%=WHEEL_DELTA;
+ if(!steps||list.size()<2)return false;
+ int before=pos;
+ pos=advance(pos,int(list.size()),-steps);
+ return before!=pos;
+}
+// A separately listed owned app (WS_EX_APPWINDOW) can itself hold focus.
+// Fall back to the root owner only when the foreground is an unlisted popup.
+int initialSelection(HWND current,HWND root,int dir){
+ int origin=dir>0?-1:0;
+ for(int i=0;i<int(list.size());i++){
+  if(list[i].hwnd==current){origin=i;break;}
+  if(list[i].hwnd==root)origin=i;
+ }
+ return advance(origin,int(list.size()),dir);
+}
 // SW_RESTORE is queued on the target thread. Check progress briefly after
 // Alt is released. Never redirect a later user action to the old selection.
 constexpr UINT_PTR focusTimer=313;
@@ -75,7 +104,7 @@ void end(bool commit){
  if(!commit)cancelFocus();
  if(!wnd)return;
  for(auto& v:list)release(v);
- live=false;
+ live=false;wheelRemainder=0;pressedCard=nullptr;
  Win target{};
  if(commit&&pos>=0&&pos<int(list.size()))target=move(list[pos]);
  auto old=wnd;wnd=nullptr;KillTimer(old,1);
@@ -108,11 +137,20 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_ERASEBKGND)return 1;
  if(m==WM_CLOSE){if(h==wnd)end(false);return 0;}
  if(m==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+ if(m==WM_MOUSEWHEEL&&h==wnd){
+  if(scroll(GET_WHEEL_DELTA_WPARAM(w)))InvalidateRect(h,nullptr,FALSE);
+  return 0;
+ }
+ if(m==WM_LBUTTONDOWN&&h==wnd){
+  int i=cardAt(GET_X_LPARAM(l)/c.s,GET_Y_LPARAM(l)/c.s);
+  pressedCard=i>=0?list[i].hwnd:nullptr;
+  return 0;
+ }
  if(m==WM_LBUTTONUP&&h==wnd){
-  float x=GET_X_LPARAM(l)/c.s-originX(),y=GET_Y_LPARAM(l)/c.s-15;
-  if(x>=0&&x<slots*pitch&&fmodf(x,pitch)<pitch-8&&y>=0&&y<182&&pos>=0&&pos<int(list.size())){
-   pos=firstSlot()+int(x/pitch);end(true);
-  }
+  int i=cardAt(GET_X_LPARAM(l)/c.s,GET_Y_LPARAM(l)/c.s);
+  bool same=i>=0&&list[i].hwnd==pressedCard;
+  pressedCard=nullptr;
+  if(same){pos=i;end(true);}
   return 0;
  }
  if(m==WM_TIMER&&h==wnd&&w==1){
@@ -129,7 +167,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   }
   return 0;
  }
- if(m==WM_PAINT){
+ if(m==WM_PAINT&&h==wnd){
   PAINTSTRUCT ps;BeginPaint(h,&ps);auto t=palette();
   if(pos>=0&&pos<int(list.size())&&c.begin(h,t.card)){
    int start=firstSlot();
@@ -159,7 +197,7 @@ void step(int dir){
  if(!wnd){
   auto current=opened?previous:GetForegroundWindow();
   if(opened)hide(false);
-  if(current)current=GetAncestor(current,GA_ROOTOWNER);
+  auto root=current?GetAncestor(current,GA_ROOTOWNER):nullptr;
   POINT pt{};
   monitor=GetCursorPos(&pt)?MonitorFromPoint(pt,MONITOR_DEFAULTTONEAREST):MonitorFromWindow(current,MONITOR_DEFAULTTOPRIMARY);
   MONITORINFO mi{sizeof mi};if(!GetMonitorInfo(monitor,&mi))return;
@@ -173,10 +211,9 @@ void step(int dir){
    else if(a.id.empty()||a.id.find(L'\\')==wstring::npos||a.name.find(L'!')!=wstring::npos)a.name=L"";
    if(a.name.empty()||a.name==v.title)a.name=IsIconic(v.hwnd)?L"Свёрнуто":L"Окно";
   }
-  int origin=dir>0?-1:0;
-  for(int i=0;i<int(list.size());i++)if(list[i].hwnd==current){origin=i;break;}
   // Publish a valid selection before showing the HWND, which can paint synchronously.
-  pos=advance(origin,int(list.size()),dir);
+  pos=initialSelection(current,root,dir);
+  slots=1;
   auto b=mi.rcMonitor;
   WNDCLASS wc{};wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandle(nullptr);wc.lpszClassName=L"ZoriDeskSwitcher";wc.style=CS_DROPSHADOW;RegisterClass(&wc);
   wnd=CreateWindowEx(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,wc.lpszClassName,L"ZoriDesk",WS_POPUP,b.left,b.top,1,1,nullptr,nullptr,wc.hInstance,nullptr);

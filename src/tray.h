@@ -1,4 +1,5 @@
 #pragma once
+void schedulePrefs();
 #include "preferences.h"
 constexpr UINT trayEvent=WM_APP+14;
 constexpr UINT_PTR saveConfig=42;
@@ -39,5 +40,8 @@ void applyPreferences(){
  widgetSettings();syncPanels();checkFullscreen();
  if(opened)hide(false);
  Resident::refresh(false);
- dirtyPrefs=true;SetTimer(control,saveConfig,350,nullptr);
+ schedulePrefs();
+}
+void schedulePrefs(){
+ dirtyPrefs=true;if(!SetTimer(control,saveConfig,350,nullptr))flushPrefs();
 }

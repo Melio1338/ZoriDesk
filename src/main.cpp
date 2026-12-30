@@ -36,6 +36,7 @@ Desktops desks;
 #include "layer.h"
 #include "edge.h"
 struct Panel{int movingWidget=0;float dropX=-1;TopIntent intent;EdgeSlide slide;StripLayer layer;bool layered=true;HWND hwnd;HMONITOR mon;RECT r;bool attached=false,hidden=false;Canvas c;int hot=0;int shape[2+WCount*2]{};
+ int pressedWidget=0,pressedPart=0;
  float glow[WCount]={};float selected=-1;ULONGLONG last=0;};
 vector<unique_ptr<Panel>> panels;
 struct Win{HWND hwnd;App app;wstring title;HTHUMBNAIL thumb=nullptr;SIZE size{};Box pos{},start{};
@@ -380,6 +381,13 @@ void appView(float w,float h,float base){
  float rise=1-motion.apps;
  c.rt->SetTransform(D2D1::Matrix3x2F::Translation(0,rise*(h-110-rowH)));
  float y=110+rowH+16;
+ if(!alternateQuery.empty()&&base-y>181){
+  float labelWidth=min(w-32,400.f);auto t=palette();
+  auto label=rect((w-labelWidth)/2,y,labelWidth,28);
+  c.fill(label,14,t.card,.94f);
+  c.text(L"Другая раскладка  ·  "+alternateQuery,pad(label,4),13,t.ink,true);
+  y+=34;
+ }
  if(!Library::current.empty()&&query.empty()){
   Box back=rect(w/2-138,y,276,34);c.fill(back,17,palette().card);
   c.text(L"‹    "+Library::current,pad(back,5),14,palette().ink,true);hit(FolderBack,0,back);y+=40;
@@ -728,6 +736,8 @@ LRESULT CALLBACK overviewProc(HWND h,UINT m,WPARAM w,LPARAM l){
   else if(grid&&!filtered.empty()){
    if(w==VK_LEFT)chosen--;if(w==VK_RIGHT)chosen++;if(w==VK_UP)chosen-=cols;if(w==VK_DOWN)chosen+=cols;
    if(w==VK_NEXT)chosen+=capacity;if(w==VK_PRIOR)chosen-=capacity;
+   if(w==VK_HOME)chosen=0;
+   if(w==VK_END)chosen=int(filtered.size())-1;
    chosen=clamp(chosen,0,int(filtered.size())-1);page=chosen/capacity;
   }
   InvalidateRect(h,nullptr,FALSE);return 0;
@@ -853,6 +863,11 @@ LRESULT CALLBACK panelProc(HWND h,UINT m,WPARAM w,LPARAM l){
   SetTimer(control,coverCheck,40,nullptr);return 0;
  }
  auto& movingWidget=p->movingWidget;
+ if(p->pressedWidget&&(m==WM_CAPTURECHANGED||m==WM_CANCELMODE||m==WM_DESTROY||
+    (m==WM_SHOWWINDOW&&!w)||m==WM_RBUTTONDOWN)){
+  p->pressedWidget=0;
+  if(GetCapture()==h)ReleaseCapture();
+ }
  if(m==WM_CAPTURECHANGED||m==WM_CANCELMODE||(m==WM_SHOWWINDOW&&!w)||m==WM_DESTROY){
   if(movingWidget){movingWidget=0;p->dropX=-1;if(GetCapture()==h)ReleaseCapture();InvalidateRect(h,nullptr,FALSE);}
  }
@@ -909,12 +924,36 @@ LRESULT CALLBACK panelProc(HWND h,UINT m,WPARAM w,LPARAM l){
    return 0;
   }
  }
- if(m==WM_MOUSEMOVE||m==WM_MOUSELEAVE||m==WM_LBUTTONUP){
-  int z=m==WM_MOUSELEAVE?0:zone(GET_X_LPARAM(l)/p->c.s,p->c.w);
+ if(m==WM_MOUSEMOVE||m==WM_MOUSELEAVE||m==WM_LBUTTONDOWN||m==WM_LBUTTONUP){
+  int x=GET_X_LPARAM(l),y=GET_Y_LPARAM(l);
+  bool inside=m!=WM_MOUSELEAVE&&x>=0&&y>=0&&x<p->c.w*p->c.s&&y<p->c.h*p->c.s;
+  Slots layout(p->c.w);
+  int z=inside?layout.at(x/p->c.s):0;
   if(z!=p->hot){p->hot=z;InvalidateRect(h,nullptr,FALSE);}
   if(m==WM_MOUSEMOVE){TRACKMOUSEEVENT e={sizeof e,TME_LEAVE,h,0};TrackMouseEvent(&e);}
-  if(m==WM_LBUTTONUP){
-   if(z==WDesks)return 0;else if(z)showWidget(z,h);else if(Slots(p->c.w).fallback)post(PreferencesPage);
+  if(m==WM_LBUTTONDOWN||m==WM_LBUTTONUP){
+   // The quick panel has three independent actions. Match showWidget's
+   // pixel-rounded anchor and reject drags between adjacent buttons.
+   auto part=[&](int px){
+    auto b=layout.b[WQuick];
+    if(z!=WQuick||width(b)<=70)return 0;
+    float d=(px-LONG((b.left+b.right)*p->c.s/2))/p->c.s;
+    return d>12?1:d< -12?-1:0;
+   };
+   int target=z?z:(inside&&layout.fallback?-1:0);
+   if(m==WM_LBUTTONDOWN){
+    p->pressedWidget=target;p->pressedPart=part(x);
+    if(target)SetCapture(h);
+   }else if(p->pressedWidget){
+    bool click=target==p->pressedWidget&&part(x)==p->pressedPart&&GetCapture()==h;
+    p->pressedWidget=0;
+    if(GetCapture()==h)ReleaseCapture();
+    if(click&&z==WQuick){
+     POINT pt{};
+     click=GetCursorPos(&pt)&&ScreenToClient(h,&pt)&&layout.at(pt.x/p->c.s)==z&&part(pt.x)==p->pressedPart;
+    }
+    if(click){if(z)showWidget(z,h);else post(PreferencesPage);}
+   }
   }
   return 0;
  }
@@ -1018,11 +1057,17 @@ namespace WinTap {
   CloseHandle(shutdown);shutdown=nullptr;
  }
 }
+bool isStockBar(HWND h){
+ wchar_t cls[64]{};
+ if(!GetClassNameW(h,cls,64))return false;
+ return !_wcsicmp(cls,L"Shell_TrayWnd")||!_wcsicmp(cls,L"Shell_SecondaryTrayWnd");
+}
 vector<HWND> stock;
 bool guardStarted=false;
 void stockBars(bool restore){
  if(!guardStarted||preview||(!restore&&(prefs.stock||trayPeek)))return;
- if(restore){for(HWND h:stock)if(IsWindow(h))ShowWindowAsync(h,SW_SHOWNOACTIVATE);stock.clear();return;}
+ stock.erase(remove_if(stock.begin(),stock.end(),[](HWND h){return !isStockBar(h);}),stock.end());
+ if(restore){for(HWND h:stock)ShowWindowAsync(h,SW_SHOWNOACTIVATE);stock.clear();return;}
  for(auto cls:{L"Shell_TrayWnd",L"Shell_SecondaryTrayWnd"}){
   HWND h=nullptr;while((h=FindWindowEx(nullptr,h,cls,nullptr))){
    if(!IsWindowVisible(h))continue;
@@ -1039,7 +1084,7 @@ int watch(DWORD pid){
  }
  HANDLE ev=OpenEvent(EVENT_MODIFY_STATE,FALSE,(L"Local\\ZoriDeskReady"+to_wstring(pid)).c_str());if(ev){SetEvent(ev);CloseHandle(ev);}
  WaitForSingleObject(parent,INFINITE);CloseHandle(parent);
- for(HWND h:restore)if(IsWindow(h)&&!IsWindowVisible(h))ShowWindowAsync(h,SW_SHOWNOACTIVATE);
+ for(HWND h:restore)if(isStockBar(h)&&!IsWindowVisible(h))ShowWindowAsync(h,SW_SHOWNOACTIVATE);
  return 0;
 }
 bool startGuard(){
@@ -1123,7 +1168,12 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   if(menuActive||dragging||motion.duration||GetCapture()==ov){SetTimer(control,10,120,nullptr);return 0;}
 
   {lock_guard<mutex> l(lockApps);apps=move(incoming);}
-  loaded=true;loadPins();for(const auto& a:pins)rememberShortcut(a);filter();if(opened)tick();else Resident::refresh(true);return 0;
+  loaded=true;loadPins();for(const auto& a:pins)rememberShortcut(a);
+  searchNames.clear();
+  if(!query.empty()){
+   auto saved=move(query);query.clear();filter();query=move(saved);
+  }
+  filter();if(opened)tick();else Resident::refresh(true);return 0;
  }
  if(m==iconsDone){
   if(Switcher::wnd)InvalidateRect(Switcher::wnd,nullptr,FALSE);
@@ -1169,7 +1219,7 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
     if(wasMuted!=muted||wasOnline!=online||lv!=level){syncPanels();if(IsWindowVisible(fly))InvalidateRect(fly,nullptr,FALSE);}
    }
    static wstring last;auto time=clockText();if(time!=last){syncPanels();last=time;}
-   if(reconcile||stock.empty()||any_of(stock.begin(),stock.end(),[](HWND bar){return !IsWindow(bar)||IsWindowVisible(bar);}))
+   if(reconcile||stock.empty()||any_of(stock.begin(),stock.end(),[](HWND bar){return !isStockBar(bar)||IsWindowVisible(bar);}))
     stockBars(false);
    if(!opened&&!menuActive){
     auto a=desks.active,n=desks.count();

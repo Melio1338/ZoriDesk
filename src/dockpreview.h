@@ -7,6 +7,14 @@ Canvas canvas;
 vector<Win> items;
 int slot=-1,hot=-1,offset=0,columns=0,down=-1;
 LONG span=0,padPx=0;
+bool closeHot=false,closeDown=false;
+int wheelDelta=0;
+Box closeBox(int i){
+ return rect((padPx+(i+1)*span)/canvas.s-35,canvas.h-37,26,26);
+}
+bool onClose(int i,LPARAM p){
+ return i>=0&&inside(closeBox(i),GET_X_LPARAM(p)/canvas.s,GET_Y_LPARAM(p)/canvas.s);
+}
 ULONGLONG leftAt=0;
 bool contains(POINT pt){
  RECT r{};
@@ -40,7 +48,7 @@ void page(){
   p.fVisible=TRUE;p.opacity=255;p.rcDestination={x,y,x+dx,y+dy};
   DwmUpdateThumbnailProperties(v.thumb,&p);
  }
- down=hot=-1;InvalidateRect(popup,nullptr,FALSE);
+ closeHot=closeDown=false;down=hot=-1;InvalidateRect(popup,nullptr,FALSE);
 }
 int hitAt(int x){
  if(x<padPx||span<=0)return -1;
@@ -52,7 +60,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
  case WM_ERASEBKGND:return 1;
  case WM_DESTROY:
   KillTimer(h,1);unregisterPage();items.clear();canvas.release();
-  popup=nullptr;slot=down=hot=-1;leftAt=0;return 0;
+  popup=nullptr;slot=down=hot=-1;leftAt=0;wheelDelta=0;closeHot=closeDown=false;return 0;
  case WM_TIMER:{
   POINT p{};
   if(editingBars||opened||exiting||menuActive||!IsWindowVisible(wnd)||!GetCursorPos(&p)||
@@ -65,23 +73,34 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
   return 0;
  }
  case WM_MOUSEWHEEL:{
-  int next=clamp(offset+(GET_WHEEL_DELTA_WPARAM(wp)>0?-1:1),0,int(items.size())-columns);
+  wheelDelta+=GET_WHEEL_DELTA_WPARAM(wp);
+  int steps=wheelDelta/WHEEL_DELTA;wheelDelta%=WHEEL_DELTA;
+  int next=clamp(offset-steps,0,int(items.size())-columns);
   if(next!=offset){offset=next;page();}
   return 0;
  }
  case WM_MOUSEMOVE:{
   int i=hitAt(GET_X_LPARAM(lp));
-  if(hot!=i){hot=i;InvalidateRect(h,nullptr,FALSE);}
+  bool cross=onClose(i,lp);
+  if(hot!=i||cross!=closeHot){hot=i;closeHot=cross;InvalidateRect(h,nullptr,FALSE);}
+  TRACKMOUSEEVENT e{sizeof e,TME_LEAVE,h,0};TrackMouseEvent(&e);
   return 0;
  }
- case WM_LBUTTONDOWN:down=hitAt(GET_X_LPARAM(lp));return 0;
+ case WM_MOUSELEAVE:case WM_CANCELMODE:
+  hot=down=-1;closeHot=closeDown=false;InvalidateRect(h,nullptr,FALSE);return 0;
+ case WM_LBUTTONDOWN:down=hitAt(GET_X_LPARAM(lp));closeDown=onClose(down,lp);return 0;
  case WM_LBUTTONUP:{
   int i=hitAt(GET_X_LPARAM(lp));
-  if(i<0||i!=down)return 0;
+  bool close=onClose(i,lp);
+  bool accept=i>=0&&i==down&&close==closeDown;
+  down=-1;closeDown=false;
+  if(!accept)return 0;
   auto v=items[offset+i];
-  HWND target=valid(v)&&desks.here(v.hwnd)&&valid(v)?v.hwnd:nullptr;
+  if(!valid(v)||!desks.here(v.hwnd)||popup!=h||!valid(v))return 0;
   dismiss();
-  if(target){if(IsIconic(target))ShowWindowAsync(target,SW_RESTORE);SetForegroundWindow(target);}
+  if(!valid(v))return 0;
+  if(close){PostMessageW(v.hwnd,WM_CLOSE,0,0);schedule();}
+  else{if(IsIconic(v.hwnd))ShowWindowAsync(v.hwnd,SW_RESTORE);SetForegroundWindow(v.hwnd);}
   return 0;
  }
  case WM_PAINT:{
@@ -94,7 +113,10 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(hot==i)canvas.line(rect(x+2,6,unit-4,canvas.h-12),11,t.accent,1.5f);
     wstring caption=v.title;
     if(int(items.size())>columns)caption=to_wstring(offset+i+1)+L"/"+to_wstring(items.size())+L"  "+caption;
-    canvas.text(caption,rect(x+10,canvas.h-37,unit-20,26),12,t.ink,true,true);
+    canvas.text(caption,rect(x+10,canvas.h-37,unit-49,26),12,t.ink,true,true);
+    auto cross=closeBox(i);
+    if(hot==i&&closeHot)canvas.fill(cross,13,0xda414d);
+    canvas.glyph(L"\uE711",cross,11,hot==i&&closeHot?0xffffff:t.ink);
    }
    canvas.end();
   }
@@ -104,7 +126,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
  return DefWindowProc(h,msg,wp,lp);
 }
 void show(){
- if(editingBars||popup||hover<0||hover>=int(dock.size())||opened||menuActive||exiting||!IsWindowVisible(wnd))return;
+ if(!prefs.dockPreviews||editingBars||popup||hover<0||hover>=int(dock.size())||opened||menuActive||exiting||!IsWindowVisible(wnd))return;
  POINT pt{};RECT b{};
  if(!GetCursorPos(&pt)||!GetWindowRect(wnd,&b)||!PtInRect(&b,pt)||at((pt.x-b.left)/c.s)!=hover)return;
  if((GetAsyncKeyState(VK_LBUTTON)|GetAsyncKeyState(VK_RBUTTON))&0x8000)return;
@@ -114,7 +136,7 @@ void show(){
  if(editingBars||popup||hover!=index||index>=int(dock.size())||opened||menuActive||exiting||
     !IsWindowVisible(wnd)||!sameApp(app,dock[index]))return;
  all.erase(remove_if(all.begin(),all.end(),[&](const Win& v){return v.app.id.empty()||!sameApp(v.app,app);}),all.end());
- if(all.size()<2)return;
+ if(all.empty()||!prefs.dockPreviews||(prefs.dockPreviews==1&&all.size()<2))return;
  MONITORINFO mi{sizeof mi};if(!GetMonitorInfo(MonitorFromWindow(wnd,MONITOR_DEFAULTTONEAREST),&mi))return;
  auto mon=mi.rcWork;auto dpi=GetDpiForWindow(wnd);
  auto px=[&](int n)->LONG{return MulDiv(n,dpi,96);};

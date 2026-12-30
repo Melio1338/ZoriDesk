@@ -11,14 +11,61 @@ Canvas c;
 bool peek=false,layered=true;
 StripLayer layer;
 EdgeSlide slide;
-int hover=-1,lastHover=-1;
-ULONGLONG hoverStart=0;
+int hover=-1;
 constexpr UINT_PTR hoverTimer=78;
-float hoverProgress(){
- if(!hoverStart)return 1;
- float u=min(1.f,(GetTickCount64()-hoverStart)*prefs.speed/13500.f);
- if(u>=1){hoverStart=0;lastHover=-1;KillTimer(wnd,hoverTimer);}
- return 1-(1-u)*(1-u);
+// Keep only cells that are in flight. A quick A -> B -> A reversal starts
+// at the current height, even if neither icon completed its previous lift.
+struct Lift {
+ int slot;
+ float from,to;
+ ULONGLONG start;
+ float duration;
+ float value(ULONGLONG now)const{
+  float t=min(1.f,float(now-start)/duration);
+  float ease=to>from?1-(1-t)*(1-t)*(1-t):t*t*(3-2*t);
+  return from+(to-from)*ease;
+ }
+};
+vector<Lift> lifts;
+bool allowLift=false;
+void stopLifts(HWND h){
+ if(!lifts.empty())KillTimer(h,hoverTimer);
+ lifts.clear();
+}
+void resetHover(HWND h){
+ stopLifts(h);hover=-1;allowLift=false;
+}
+float hoverLevel(int slot,ULONGLONG now){
+ for(auto& lift:lifts)if(lift.slot==slot)return lift.value(now);
+ return slot==hover?1.f:0.f;
+}
+void moveHover(HWND h,int next){
+ auto now=GetTickCount64();
+ allowLift=animateUI();
+ if(allowLift){
+  bool idle=lifts.empty();
+  auto transition=[&](int slot,float target){
+   if(slot<0)return;
+   float initial=hoverLevel(slot,now);
+   auto found=find_if(lifts.begin(),lifts.end(),[&](const Lift& v){return v.slot==slot;});
+   if(found!=lifts.end())lifts.erase(found);
+   float distance=fabsf(target-initial);
+   if(distance>.001f){
+    float duration=(target>0?160.f:180.f)*100.f/max(1,prefs.speed)*sqrtf(distance);
+    lifts.push_back({slot,initial,target,now,duration});
+   }
+  };
+  transition(hover,0);transition(next,1);
+  if(!idle&&lifts.empty())KillTimer(h,hoverTimer);
+  if(idle&&!lifts.empty()&&!SetTimer(h,hoverTimer,prefs.frameLimit==3?16:10,nullptr))lifts.clear();
+ }else stopLifts(h);
+ hover=next;
+}
+void finishLifts(HWND h,ULONGLONG now){
+ if(lifts.empty())return;
+ if(!prefs.animations){allowLift=false;stopLifts(h);return;}
+ lifts.erase(remove_if(lifts.begin(),lifts.end(),[&](const Lift& v){return now-v.start>=v.duration;}),lifts.end());
+ if(lifts.empty())KillTimer(h,hoverTimer);
 }
 float pitch=0,side=0;
 int at(float x){
@@ -27,7 +74,8 @@ int at(float x){
  return i<=int(dock.size())?i:-1;
 }
 int dragPin=-1,dropPin=-1;
-wstring dragIdentity;
+wstring dragIdentity,middleId;
+int middleSlot=-1;
 int pinHit(LPARAM l){
  float y=GET_Y_LPARAM(l)/c.s;
  if(y<0||y>=c.h||((peek||slide.active())&&y<(1-slide.value)*c.h))return -1;
@@ -38,7 +86,7 @@ void cancelDrag(HWND h){
  if(dragPin<0)return;
  dragPin=dropPin=-1;dragIdentity.clear();
  if(GetCapture()==h)ReleaseCapture();
- hover=lastHover=-1;hoverStart=0;KillTimer(h,hoverTimer);
+ resetHover(h);
  InvalidateRect(h,nullptr,FALSE);
 }
 #include "dockpreview.h"
@@ -59,7 +107,7 @@ void update(bool scan,bool force){
    cancelDrag(wnd);
    DockPreview::dismiss();
    c.clearImages();trimIcons(true);
-   KillTimer(wnd,hoverTimer);hover=lastHover=-1;hoverStart=0;
+   resetHover(wnd);
   }
   if(!force&&!changed&&prev==running&&IsWindowVisible(wnd))return;
  }
@@ -126,15 +174,17 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  }
  if(m==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
  if(m==WM_ERASEBKGND)return 1;
- if(m==WM_SHOWWINDOW&&!w){KillTimer(h,hoverTimer);hover=lastHover=-1;hoverStart=0;}
+ if((m==WM_SHOWWINDOW&&!w)||m==WM_DESTROY)resetHover(h);
  if(m==WM_TIMER&&w==hoverTimer){
+  finishLifts(h,GetTickCount64());
   if(IsWindowVisible(h))InvalidateRect(h,nullptr,FALSE);
-  else KillTimer(h,hoverTimer);
+  else resetHover(h);
   return 0;
  }
  if(m==WM_PAINT){
   PAINTSTRUCT ps;BeginPaint(h,&ps);auto t=palette();
-  float progress=hoverProgress();
+  auto now=GetTickCount64();
+  finishLifts(h,now);
   auto background=prefs.tintedDock?stripColor():t.dash;
   if(IsWindowVisible(h)){
    bool ok=layered?layer.begin(h,c):c.begin(h,background);
@@ -146,7 +196,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
    DockLook::surface(c,rect(0,0,c.w,c.h),float(prefs.dockRadius),prefs.dockFinish);
    for(int i=0;i<=int(dock.size());i++){
     float x=10+pitch*(i+.5f),y=c.h/2;
-    float glow=i==hover?progress:i==lastHover?1-progress:0.f;
+    float glow=hoverLevel(i,now);
     DockLook::cell(c,rect(x-pitch/2+2,7,pitch-4,c.h-14),min(15.f,float(prefs.dockRadius)),prefs.dockFinish);
     if(glow>0)c.fill(rect(x-pitch/2+2,7,pitch-4,c.h-14),min(15.f,float(prefs.dockRadius)),t.ink,.14f*glow);
     if(i==dragPin)c.line(rect(x-pitch/2+2,7,pitch-4,c.h-14),10,t.accent,1.8f);
@@ -154,11 +204,13 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
      float edge=x+(i<dragPin?-.5f:.5f)*pitch;
      c.fill(rect(edge-1.5f,9,3,c.h-18),1.5f,t.accent);
     }
-    if(prefs.animations)y-=roundf(3*glow*c.s)/c.s;
+    // Interpolate only while moving. At rest the icon is pixel-aligned
+    // and all frames reuse the same native-resolution bitmap.
+    float lift=allowLift&&prefs.animations?roundf(4*c.s)*glow/c.s:0.f;
     if(i==int(dock.size())){
-     Launcher::draw(c,x,y,side);
+     Launcher::draw(c,x,y-lift,side);
     }else{
-     drawIcon(dock[i],rect(roundf((x-side/2)*c.s)/c.s,roundf((y-side/2)*c.s)/c.s,side,side),int(roundf(side*c.s)),&c);
+     drawIcon(dock[i],rect(roundf((x-side/2)*c.s)/c.s,roundf((y-side/2)*c.s)/c.s-lift,side,side),int(roundf(side*c.s)),&c);
      if(prefs.indicators&&running[i])DockLook::mark(c,x,c.h-7,pitch,prefs.dockFinish,prefs.dockMark);
     }
    }
@@ -184,12 +236,26 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
    KillTimer(h,DockPreview::delay);
    if(i>=0&&i!=DockPreview::slot){
     DockPreview::dismiss();
-    if(!editingBars&&i<int(running.size())&&running[i])SetTimer(h,DockPreview::delay,370,nullptr);
+    if(prefs.dockPreviews&&!editingBars&&i<int(running.size())&&running[i])SetTimer(h,DockPreview::delay,370,nullptr);
    }
-   lastHover=hover;hover=i;
-   KillTimer(h,hoverTimer);
-   hoverStart=animateUI()&&SetTimer(h,hoverTimer,12,nullptr)?GetTickCount64():0;
+   moveHover(h,i);
    TRACKMOUSEEVENT e{sizeof e,TME_LEAVE,h,0};if(i>=0)TrackMouseEvent(&e);InvalidateRect(h,nullptr,FALSE);}
+  return 0;
+ }
+ if(m==WM_MOUSELEAVE||m==WM_CANCELMODE||m==WM_DESTROY||m==WM_SHOWWINDOW){middleSlot=-1;middleId.clear();}
+ if(m==WM_MBUTTONDOWN||m==WM_MBUTTONUP){
+  int i=at(GET_X_LPARAM(l)/c.s);
+  if(m==WM_MBUTTONDOWN){
+   DockPreview::dismiss();
+   middleSlot=editingBars?-1:i;
+   middleId=i>=0&&i<int(dock.size())?dock[i].id:L"";
+   return 0;
+  }
+  bool same=i>=0&&i==middleSlot&&!editingBars&&(i==int(dock.size())?middleId.empty():dock[i].id==middleId);
+  middleSlot=-1;middleId.clear();
+  if(!same)return 0;
+  if(i>=0&&i<int(dock.size())){auto app=dock[i];DockPreview::dismiss();launchApp(app);}
+  else if(i==int(dock.size()))post(FindPage);
   return 0;
  }
  if(m==WM_LBUTTONUP||m==WM_RBUTTONUP){
