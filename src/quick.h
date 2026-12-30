@@ -57,7 +57,7 @@ void quick(){
 }
 void drawQuick(){
  const auto t=palette();auto& c=qc;if(!c.begin(fly,t.card))return;
- c.text(L"Быстрые настройки",rect(22,14,200,40),16,t.ink,true,true);
+ c.text(ZL(L"Быстрые настройки",L"Quick settings"),rect(22,14,200,40),16,t.ink,true,true);
  Box power=rect(232,15,37,37);c.fill(power,19,t.chips);
  if(hoverQuick==8)c.fill(power,19,t.ink,.12f);
  c.glyph(L"\uE7E8",power,17,t.ink);
@@ -69,7 +69,7 @@ void drawQuick(){
  c.fill(rect(61,85,247,5),2.5f,t.ink,.25f);c.fill(rect(61,85,247*level,5),2.5f,t.accent);
  c.fill(rect(53+247*level,79,17,17),9,t.ink);
  c.text(to_wstring(int(level*100+.5f))+L"%",rect(312,68,57,40),13,t.ink);
- const wchar_t* labels[]={L"Сеть",L"Bluetooth",L"Звук",L"Уведомления"};
+ const wchar_t* labels[]={ZL(L"Сеть",L"Network"),L"Bluetooth",ZL(L"Звук",L"Sound"),ZL(L"Уведомления",L"Notifications")};
  const wchar_t* symbols[]={netSymbol(),L"\uE702",soundSymbol(),L"\uEA8F"};
  for(int i=0;i<4;i++){
   float x=17.f+(i%2)*177,y=121.f+(i/2)*67;Box a=rect(x,y,167,57);

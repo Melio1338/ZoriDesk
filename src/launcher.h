@@ -60,12 +60,12 @@ inline void draw(Canvas& c,float x,float y,float s){
 inline void choose(HWND owner,Canvas& c){
  init();POINT p{};GetCursorPos(&p);
  vector<pair<int,wstring>> list;
- PCWSTR names[]={L"Заря",L"Девять точек",L"Полосы",L"Своя картинка PNG…"};
+ PCWSTR names[]={ZL(L"Заря",L"Dawn"),ZL(L"Девять точек",L"Nine dots"),ZL(L"Полосы",L"Bars"),ZL(L"Своя картинка PNG…",L"Custom PNG…")};
  for(int i=0;i<4;i++)list.push_back({i+1,wstring(i==mode?L"●   ":L"     ")+names[i]});
  wchar_t cls[64]{};GetClassNameW(owner,cls,64);
  list.push_back({0,L""});
- if(!wcscmp(cls,L"ZoriDeskDock"))list.push_back({6,L"Закрепить из файла…"});
- if(owner!=prefWindow)list.push_back({5,L"Настройки ZoriDesk…"});
+ if(!wcscmp(cls,L"ZoriDeskDock"))list.push_back({6,ZL(L"Закрепить из файла…",L"Pin from file…")});
+ if(owner!=prefWindow)list.push_back({5,ZL(L"Настройки ZoriDesk…",L"ZoriDesk Settings…")});
  int n=menu(owner,list,p)-1;
  if(n==5){PostMessageW(owner,WM_APP+279,0,0);return;}
  if(n==4){post(PreferencesPage);return;}
@@ -78,13 +78,13 @@ inline void choose(HWND owner,Canvas& c){
   auto dest=path();auto temp=dest+L".tmp";
   if(!CopyFileW(file,temp.c_str(),FALSE)||!decode(temp.c_str())||!MoveFileExW(temp.c_str(),dest.c_str(),MOVEFILE_REPLACE_EXISTING)){
    DeleteFileW(temp.c_str());mode=-1;init();
-   MessageBoxW(owner,L"Не удалось сохранить PNG. Выберите изображение до 24 мегапикселей.",L"ZoriDesk",MB_ICONWARNING);return;
+   MessageBoxW(owner,ZL(L"Не удалось сохранить PNG. Выберите изображение до 24 мегапикселей.",L"Could not save PNG. Choose an image up to 24 megapixels."),L"ZoriDesk",MB_ICONWARNING);return;
   }
  }else vector<BYTE>().swap(rgba);
  mode=n;++revision;
  if(prefWindow)InvalidateRect(prefWindow,nullptr,FALSE);
  if(!WritePrivateProfileStringW(L"Launcher",L"Style",to_wstring(mode).c_str(),settingsPath.c_str()))
-  MessageBoxW(owner,L"Выбранный вид действует до перезапуска. Не удалось сохранить настройки.",L"ZoriDesk",MB_ICONWARNING);
+  MessageBoxW(owner,ZL(L"Выбранный вид действует до перезапуска. Не удалось сохранить настройки.",L"Could not save settings. This style will last until restart."),L"ZoriDesk",MB_ICONWARNING);
  c.images.erase(L"@launcher");screen.images.erase(L"@launcher");
  InvalidateRect(owner,nullptr,FALSE);
 }

@@ -1,3 +1,4 @@
+#include "../../src/language.h"
 // All Win32 types and calls are local stubs. No Windows headers or real handles.
 #include <algorithm>
 #include <cassert>

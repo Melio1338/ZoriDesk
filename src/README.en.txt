@@ -1,0 +1,26 @@
+ZoriDesk 15 Beta · Windows 11 x64
+
+Run one copy of ZoriDesk.exe. Open Settings.cmd and click English under Обзор.
+Right-click the top panel for settings. Ctrl + Alt + F12 exits and restores the Windows taskbar.
+
+Win opens the overview. Tab switches to the app grid. Type to search.
+Use Alt + Tab to switch windows on the monitor under the pointer.
+Click a grouped dock icon to choose a window. Ctrl + click requests a new window.
+The preview setting under Dock controls hovering only.
+
+Overview switches language, startup, animation speed and blur.
+Widgets lets you enable system uptime and Caps/Num Lock. Unlock to rearrange items.
+Shell changes layout and power controls. Ribbon and Focus are new in Beta 15.
+
+Creating a theme
+1. Under Colors, choose a base palette. Click theme.css to open a copy in Notepad.
+2. Change the values or paste a sample from the themes folder. Save as UTF-8.
+3. Select Apply CSS. Use Reload CSS after edits. CSS off keeps your file.
+Only one :root block with the supplied variables is supported. Use #RGB or #RRGGBB
+and set --light to 0 or 1. Omitted properties inherit from the base palette.
+Unsupported selectors, imports and external resources are rejected.
+Share theme.css only. Do not share your Data folder.
+
+Portable settings are stored in Data next to the executable. Use a writable folder.
+The standard build uses %LOCALAPPDATA%\ZoriDesk. Notes and tasks depend on your Windows profile.
+Disable startup before removal. The beta is unsigned.

@@ -1,5 +1,6 @@
 #pragma once
 void schedulePrefs();
+void registerTray();
 #include "preferences.h"
 constexpr UINT trayEvent=WM_APP+14;
 constexpr UINT_PTR saveConfig=42;
@@ -9,7 +10,7 @@ void registerTray(){
  auto& d=trayData;d.cbSize=sizeof d;d.hWnd=control;d.uID=1;
  d.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;d.uCallbackMessage=trayEvent;
  if(!d.hIcon)d.hIcon=(HICON)LoadImage(GetModuleHandle(nullptr),MAKEINTRESOURCE(101),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_DEFAULTCOLOR);
- wcscpy_s(d.szTip,L"ZoriDesk • Настройки");
+ wcscpy_s(d.szTip,ZL(L"ZoriDesk • Настройки",L"ZoriDesk • Settings"));
  if(!Shell_NotifyIcon(NIM_ADD,&d))Shell_NotifyIcon(NIM_MODIFY,&d);
 }
 void unregisterTray(){
@@ -19,7 +20,7 @@ void trayClick(LPARAM event){
  if(event==WM_LBUTTONUP){post(PreferencesPage);return;}
  if(event!=WM_RBUTTONUP&&event!=WM_CONTEXTMENU)return;
  POINT pt;GetCursorPos(&pt);
- int choice=menu(control,{{1,L"Настройки ZoriDesk"},{2,L"Обзор окон"},{3,L"Приложения"},{0,L""},{4,L"Выйти и вернуть панель Windows"}},pt);
+ int choice=menu(control,{{1,ZL(L"Настройки ZoriDesk",L"ZoriDesk Settings")},{2,ZL(L"Обзор окон",L"Window overview")},{3,ZL(L"Приложения",L"Applications")},{0,L""},{4,ZL(L"Выйти и вернуть панель Windows",L"Exit and restore Windows taskbar")}},pt);
  PostMessage(control,WM_NULL,0,0);
  if(choice)post(choice==1?PreferencesPage:choice==2?Show:choice==3?Grid:Quit);
 }
@@ -27,7 +28,7 @@ bool dirtyPrefs=false;
 void flushPrefs(){
  if(!dirtyPrefs)return;
  dirtyPrefs=!settingsIO(true);
- if(dirtyPrefs&&!exiting)MessageBox(prefWindow,L"Не удалось записать настройки в папку ZoriDesk.",L"ZoriDesk",MB_ICONWARNING);
+ if(dirtyPrefs&&!exiting)MessageBox(prefWindow,ZL(L"Не удалось записать настройки в папку ZoriDesk.",L"Could not write settings to the ZoriDesk folder."),L"ZoriDesk",MB_ICONWARNING);
 }
 void applyPreferences(){
  bool sizeChanged=top!=prefs.panel||allocatedMargin!=stripMargin();top=prefs.panel;

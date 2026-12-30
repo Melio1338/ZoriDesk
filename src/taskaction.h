@@ -38,13 +38,13 @@ struct TaskAction {
  bool available()const{return !name.empty()&&same();}
  void ask(HWND owner,POINT p){
   if(!available())return;
-  if(panelMenu(owner,{{1,L"Отмена"},{2,L"Завершить задачу"}},p,L"Завершить "+name+L"?",L"Несохранённые данные могут пропасть")!=2)return;
+  if(panelMenu(owner,{{1,ZL(L"Отмена",L"Cancel")},{2,ZL(L"Завершить задачу",L"End task")}},p,ZL(L"Завершить ",L"End ")+name+L"?",ZL(L"Несохранённые данные могут пропасть",L"Unsaved changes may be lost"))!=2)return;
   if(!available())return;
   HANDLE task=OpenProcess(PROCESS_TERMINATE|PROCESS_QUERY_LIMITED_INFORMATION|SYNCHRONIZE,FALSE,pid);
   BOOL critical=TRUE;
   bool ok=task&&same()&&IsProcessCritical(task,&critical)&&!critical&&TerminateProcess(task,1);
   if(task)CloseHandle(task);
-  if(!ok&&same())panelMenu(owner,{{1,L"Понятно"}},p,L"Не удалось завершить задачу",L"Windows не разрешила завершить процесс");
+  if(!ok&&same())panelMenu(owner,{{1,ZL(L"Понятно",L"OK")}},p,ZL(L"Не удалось завершить задачу",L"Could not end task"),ZL(L"Windows не разрешила завершить процесс",L"Windows denied the request to end this process"));
   else SetTimer(control,4,300,nullptr);
  }
 };

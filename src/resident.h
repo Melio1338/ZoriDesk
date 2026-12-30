@@ -4,7 +4,9 @@ namespace Resident {
 HWND wnd{};
 constexpr UINT_PTR iconBatch=76,refreshDelay=77;
 bool iconsPending=false;
+vector<HWND> soleWindows;
 void schedule(){
+ soleWindows.clear();
  if(wnd&&prefs.resident&&!exiting)SetTimer(control,refreshDelay,120,nullptr);
 }
 Canvas c;
@@ -101,7 +103,16 @@ void update(bool scan,bool force){
  }
  if(scan){
   auto old=dock;auto prev=running;
-  refreshWindows();wins.clear();
+  refreshWindows();
+  // Reuse the dock scan so clicking an ungrouped app doesn't enumerate the
+  // desktop again. Only extra windows need an app identity comparison.
+  soleWindows=running;
+  for(const auto& v:wins){
+   if(v.app.id.empty()||find(running.begin(),running.end(),v.hwnd)!=running.end())continue;
+   int index=indexOf(dock,v.app);
+   if(index>=0&&index<int(soleWindows.size()))soleWindows[index]=nullptr;
+  }
+  wins.clear();
   bool changed=old.size()!=dock.size()||!equal(old.begin(),old.end(),dock.begin(),[](auto&a,auto&b){return a.id==b.id;});
   if(changed){
    cancelDrag(wnd);
@@ -142,7 +153,11 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_DROPFILES){FilePins::drop(reinterpret_cast<HDROP>(w));return 0;}
  if(m==FilePins::pick){FilePins::choose();return 0;}
  if(m==WM_TIMER&&w==DockPreview::delay){KillTimer(h,w);DockPreview::show();return 0;}
- if(m==WM_DESTROY||(m==WM_SHOWWINDOW&&!w)||m==WM_LBUTTONDOWN||m==WM_RBUTTONDOWN)DockPreview::dismiss();
+ if(m==WM_DESTROY||(m==WM_SHOWWINDOW&&!w)||m==WM_RBUTTONDOWN)DockPreview::dismiss();
+ if(m==WM_LBUTTONDOWN){
+  KillTimer(h,DockPreview::delay);
+  if(editingBars||(w&MK_CONTROL)||at(GET_X_LPARAM(l)/c.s)!=DockPreview::slot)DockPreview::dismiss();
+ }
  if(m==WM_CAPTURECHANGED||m==WM_CANCELMODE||m==WM_DESTROY||m==WM_KILLFOCUS||
     (m==WM_SHOWWINDOW&&!w)||m==WM_RBUTTONDOWN||m==WM_LBUTTONDOWN||!editingBars)cancelDrag(h);
  if(editingBars&&m==WM_LBUTTONDOWN){
@@ -260,16 +275,16 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  }
  if(m==WM_LBUTTONUP||m==WM_RBUTTONUP){
   int i=at(GET_X_LPARAM(l)/c.s);
-  if(i<0){if(m==WM_RBUTTONUP){POINT pt{};GetCursorPos(&pt);if(menu(h,{{7,L"Закрепить из файла…"}},pt)==7)FilePins::choose();}return 0;}
+  if(i<0){if(m==WM_RBUTTONUP){POINT pt{};GetCursorPos(&pt);if(menu(h,{{7,ZL(L"Закрепить из файла…",L"Pin from file…")}},pt)==7)FilePins::choose();}return 0;}
   if(i==int(dock.size())){if(m==WM_RBUTTONUP)Launcher::choose(h,c);else post(Grid);return 0;}
   auto a=dock[i];auto target=running[i];
   if(m==WM_RBUTTONUP){
    POINT p;GetCursorPos(&p);
-   vector<pair<int,wstring>> items={{1,L"Новое окно"},{2,indexOf(pins,a)<0?L"Закрепить в доке":L"Открепить от дока"},{4,L"Настройки ZoriDesk…"}};
-   items.push_back({7,L"Закрепить из файла…"});
-   if(IsWindow(target)){items.push_back({0,L""});items.push_back({3,L"Закрыть окно"});}
+   vector<pair<int,wstring>> items={{1,ZL(L"Новое окно",L"New window")},{2,indexOf(pins,a)<0?ZL(L"Закрепить в доке",L"Pin to dock"):ZL(L"Открепить от дока",L"Unpin from dock")},{4,ZL(L"Настройки ZoriDesk…",L"ZoriDesk Settings…")}};
+   items.push_back({7,ZL(L"Закрепить из файла…",L"Pin from file…")});
+   if(IsWindow(target)){items.push_back({0,L""});items.push_back({3,ZL(L"Закрыть окно",L"Close window")});}
    TaskAction task(target);
-   if(task.available())items.push_back({8,L"Завершить задачу…"});
+   if(task.available())items.push_back({8,ZL(L"Завершить задачу…",L"End task…")});
    int choice=menu(h,items,p);
    if(choice==8)task.ask(h,p);
    if(choice==7){FilePins::choose();return 0;}
@@ -278,9 +293,12 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
    if(choice==3&&task.sameWindow())PostMessage(target,WM_CLOSE,0,0);
    if(choice==4)post(PreferencesPage);
   }else if(IsWindow(target)&&!(GetKeyState(VK_CONTROL)&0x8000)){
+   Win selected{};selected.hwnd=target;
+   selected.tid=GetWindowThreadProcessId(target,&selected.pid);
+   if(DockPreview::show(i)||!selected.tid||!DockPreview::valid(selected))return 0;
    if(GetForegroundWindow()==target&&!IsIconic(target))ShowWindowAsync(target,SW_MINIMIZE);
    else{if(IsIconic(target))ShowWindowAsync(target,SW_RESTORE);SetForegroundWindow(target);}
-  }else launchApp(a);
+  }else{DockPreview::dismiss();launchApp(a);}
   return 0;
  }
  return DefWindowProc(h,m,w,l);

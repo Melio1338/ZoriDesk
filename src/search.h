@@ -33,7 +33,7 @@ void measure(){
  measured=query;layout.Reset();
  ComPtr<IDWriteTextFormat> fmt;
  if(FAILED(fonts->CreateTextFormat(L"Segoe UI",nullptr,DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,
-  DWRITE_FONT_STRETCH_NORMAL,15,L"ru-RU",&fmt)))return;
+  DWRITE_FONT_STRETCH_NORMAL,15,ZL(L"ru-RU",L"en-US"),&fmt)))return;
  fmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);fmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
  fonts->CreateTextLayout(query.c_str(),UINT32(query.size()),fmt.Get(),6000,40,&layout);
 }
@@ -136,7 +136,7 @@ void draw(Canvas& c,Box b){
  hit(Search,0,b);
  if(query.empty()){
   scroll=0;
-  c.text(focused?L"Введите название приложения":L"Поиск приложений",rect(x+5,sy,space,40),15,t.sub,false,true);
+  c.text(focused?ZL(L"Введите название приложения",L"Type an application name"):ZL(L"Поиск приложений",L"Search apps"),rect(x+5,sy,space,40),15,t.sub,false,true);
   if(!focused&&space>175)c.text(L"Ctrl F",rect(b.right-61,sy,51,40),12,t.sub,true);
  }else{
   Box clear=rect(b.right-38,sy,35,40);hit(Clear,0,clear);

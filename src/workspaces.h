@@ -4,16 +4,16 @@ void removeWorkspace(int i){
  if(i<0||i>=desks.count()||desks.count()<2)return;
  GUID id=desks.ids[i];
  if(!desks.refresh()||i>=desks.count()||desks.ids[i]!=id||desks.count()<2){
-  tick();tip(L"Список рабочих столов изменился");return;
+  tick();tip(ZL(L"Список рабочих столов изменился",L"The desktop list has changed"));return;
  }
  bool active=i==desks.active;
- if(!desks.remove(i)){tip(L"Не удалось закрыть рабочий стол");return;}
+ if(!desks.remove(i)){tip(ZL(L"Не удалось закрыть рабочий стол",L"Could not close desktop"));return;}
  if(active){
   int view=grid?Grid:Show;
   hide(false);cancelResume();resumeOverview=view;resumeAfter=GetTickCount64()+330;
   if(!SetTimer(control,5,330,nullptr)){post(view);resumeOverview=0;}
  }else{
-  tick();tip(L"Рабочий стол закрыт. Окна перенесены на соседний.");
+  tick();tip(ZL(L"Рабочий стол закрыт. Окна перенесены на соседний.",L"Desktop closed. Windows moved to the next desktop."));
  }
  SetTimer(control,4,450,nullptr);
 }

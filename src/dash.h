@@ -83,7 +83,7 @@ void renderDash(Canvas& c,DashLayout d,int n,float t){
   }
  }
  if(dashFx.label&&hovered>=0&&hovered==dashFx.active&&!motion.duration&&!dragging&&notice.empty()){
-  wstring name=hovered==n?L"Показать приложения":dock[hovered].name;
+  wstring name=hovered==n?ZL(L"Показать приложения",L"Show applications"):dock[hovered].name;
   float tw=clamp(19.f+float(name.size())*7.9f,62.f,275.f);
   Box a=rect(clamp(slots[hovered].left+(d.step-tw)/2,6.f,w-tw-6),base-43,tw,34);
   c.fill(a,15,0x18181a,.97f);c.text(name,pad(a,6),13,0xffffff,true);

@@ -3,21 +3,23 @@
 #include <shlobj.h>
 #include <string>
 #include <algorithm>
-enum WidgetId {WNone=0,WDesks=1,WClock=2,WQuick=3,WTray=4,WMusic=5,WApps=6,WLang=7,WStats=8,WPower=9,WPrefs=10,WAdd=11,WCalendar,WTodos,WNotes,WFocus,WStopwatch,WVolume,WBattery,WUTC,WDownloads,WFiles,WCalculator,WCountdown,WCPU,WRAM,WDisk,WNetwork,WDay,WTheme,WFind,WBlue,WAudio,WWifi,WCount=34};
-inline constexpr PCWSTR widgetNames[]={L"",L"Рабочие столы",L"Часы и дата",L"Система и звук",L"Системный трей",L"Музыка",L"Приложения",L"Раскладка",L"Процессор и память",L"Питание",L"Настройки ZoriDesk",L"Новый стол",L"Календарь",L"Задачи",L"Заметки",L"Фокус",L"Секундомер",L"Громкость",L"Батарея",L"Время UTC",L"Загрузки",L"Проводник",L"Калькулятор",L"Таймер",L"Процессор",L"Оперативная память",L"Системный диск",L"Скорость сети",L"Ход дня",L"Смена темы",L"Поиск",L"Bluetooth",L"Аудиоустройства",L"Wi-Fi"};
-inline constexpr PCWSTR widgetGlyphs[]={L"",L"\uE7F4",L"\uE917",L"\uE9E9",L"\uE70E",L"\uE8D6",L"\uE80A",L"\uE765",L"\uE9D9",L"\uE7E8",L"\uE713",L"\uE710",L"\uE787",L"\uE73A",L"\uE70B",L"\uE7C1",L"\uE916",L"\uE995",L"\uE83F",L"\uE909",L"\uE896",L"\uE8B7",L"\uE8EF",L"\uE916",L"\uE9D9",L"\uE950",L"\uEDA2",L"\uE968",L"\uE706",L"\uE708",L"\uE721",L"\uE702",L"\uE7F5",L"\uE701"};
+#include "language.h"
+enum WidgetId {WNone=0,WDesks=1,WClock=2,WQuick=3,WTray=4,WMusic=5,WApps=6,WLang=7,WStats=8,WPower=9,WPrefs=10,WAdd=11,WCalendar,WTodos,WNotes,WFocus,WStopwatch,WVolume,WBattery,WUTC,WDownloads,WFiles,WCalculator,WCountdown,WCPU,WRAM,WDisk,WNetwork,WDay,WTheme,WFind,WBlue,WAudio,WWifi,WUptime,WLocks,WCount};
+inline constexpr LabelSet<36> widgetNames={{L"",L"Рабочие столы",L"Часы и дата",L"Система и звук",L"Системный трей",L"Музыка",L"Приложения",L"Раскладка",L"Процессор и память",L"Питание",L"Настройки ZoriDesk",L"Новый стол",L"Календарь",L"Задачи",L"Заметки",L"Фокус",L"Секундомер",L"Громкость",L"Батарея",L"Время UTC",L"Загрузки",L"Проводник",L"Калькулятор",L"Таймер",L"Процессор",L"Оперативная память",L"Системный диск",L"Скорость сети",L"Ход дня",L"Смена темы",L"Поиск",L"Bluetooth",L"Аудиоустройства",L"Wi-Fi",L"Время работы системы",L"Caps Lock и Num Lock"},{L"",L"Desktops",L"Clock and date",L"System and sound",L"System tray",L"Music",L"Applications",L"Keyboard layout",L"CPU and memory",L"Power",L"ZoriDesk Settings",L"New desktop",L"Calendar",L"Tasks",L"Notes",L"Focus",L"Stopwatch",L"Volume",L"Battery",L"UTC time",L"Downloads",L"File Explorer",L"Calculator",L"Timer",L"Processor",L"Memory",L"System drive",L"Network speed",L"Day progress",L"Switch theme",L"Search",L"Bluetooth",L"Audio devices",L"Wi-Fi",L"System uptime",L"Caps and Num Lock"}};
+inline constexpr PCWSTR widgetGlyphs[]={L"",L"\uE7F4",L"\uE917",L"\uE9E9",L"\uE70E",L"\uE8D6",L"\uE80A",L"\uE765",L"\uE9D9",L"\uE7E8",L"\uE713",L"\uE710",L"\uE787",L"\uE73A",L"\uE70B",L"\uE7C1",L"\uE916",L"\uE995",L"\uE83F",L"\uE909",L"\uE896",L"\uE8B7",L"\uE8EF",L"\uE916",L"\uE9D9",L"\uE950",L"\uEDA2",L"\uE968",L"\uE706",L"\uE708",L"\uE721",L"\uE702",L"\uE7F5",L"\uE701",L"\uE916",L"\uE765"};
 inline bool editingBars=false;
 inline bool listed(int id){return id!=WPower&&id!=WCPU&&id!=WRAM;}
 struct Preferences {
  int mode[WCount]{};
  int placement[WCount]={0,1,2,3,3,1,0,0,0};
- int order[WCount]={0,WDesks,WApps,WMusic,WClock,WStats,WLang,WTray,WQuick,WPower,WPrefs,WAdd,WCalendar,WTodos,WNotes,WFocus,WStopwatch,WVolume,WBattery,WUTC,WDownloads,WFiles,WCalculator,WCountdown,WCPU,WRAM,WDisk,WNetwork,WDay,WTheme,WFind,WBlue,WAudio,WWifi};
+ int order[WCount]={0,WDesks,WApps,WMusic,WClock,WStats,WLang,WTray,WQuick,WPower,WPrefs,WAdd,WCalendar,WTodos,WNotes,WFocus,WStopwatch,WVolume,WBattery,WUTC,WDownloads,WFiles,WCalculator,WCountdown,WCPU,WRAM,WDisk,WNetwork,WDay,WTheme,WFind,WBlue,WAudio,WWifi,WUptime,WLocks};
  int skin=0,powerLook=0,darkChoice=0,lightChoice=2;
  int dockFinish=0,dockMark=0,dockPreviews=1;
  int theme=0,icon=48,panel=32,speed=100,dim=46;
  int dockGap=12,dockRadius=26,dockPadding=20;
  int style=0,margin=6,spacing=6,inset=6,radius=16,surface=0,frameLimit=0;
  bool tintedDock=false,accentClock=false,numbers=false,timeOnly=false;
+ bool customTheme=false;
  bool animations=true,blur=true,fullscreen=true,indicators=true,clockDay=true,resident=true,stock=false;
 };
 inline Preferences prefs;
@@ -50,7 +52,11 @@ inline constexpr Theme themes[]={
  {L"Gruvbox Dark",0x1d2021,0x3c3836,0x282828,0x504945,0xfbf1c7,0xfabd2f,0x32302f,0x504945,0xd5c4a1,0xfabd2f,0},
  {L"Rosé Pine Dawn",0xf2e9e1,0xfffaf3,0xfaf4ed,0xf2e9e1,0x464261,0xb4637a,0xfffaf3,0xf2e9e1,0x645f7c,0xd7827e,1},
  {L"Solarized Light",0xeee8d5,0xfdf6e3,0xeee8d5,0xfdf6e3,0x073642,0xcb4b16,0xfdf6e3,0xeee8d5,0x526870,0xcb4b16,1},
+ {L"Aurora",0x0e1724,0x152a36,0x101d2b,0x263e50,0xeafffb,0x5aebc0,0x1b3141,0x2a4859,0xa1c5d3,0x226e70,0},
+ {L"Apricot",0xffecd9,0xfff8ee,0xfff4e7,0xffe5ce,0x432b30,0xba442a,0xfffdf9,0xf2e1d9,0x785750,0xf3aa7b,1},
+ {L"Orbit",0x100f1d,0x27213d,0x19172b,0x332d4a,0xf6f1ff,0xff9bcb,0x28253f,0x413856,0xc4b6d8,0x725ca8,0},
 };
+inline constexpr int themeCount=int(ARRAYSIZE(themes));
 inline float skinRadius(float r){
  if(r<3)return r;
  if(prefs.skin==2)return std::min(r,5.f);
@@ -61,7 +67,16 @@ inline float skinRadius(float r){
 inline int powerDesign(){
  return prefs.powerLook?prefs.powerLook-1:prefs.skin==2||prefs.skin==4?2:prefs.skin==3?1:0;
 }
-inline Theme palette(){return themes[std::clamp(prefs.theme,0,11)];}
+#include "customtheme.h"
+inline Theme builtIn(int index){
+ auto t=themes[std::clamp(index,0,themeCount-1)];
+ if(englishUI&&index>=1&&index<=3){
+  constexpr PCWSTR names[]={L"GNOME",L"Graphite",L"Light",L"Plum"};
+  t.name=names[index];
+ }
+ return t;
+}
+inline Theme palette(){auto t=builtIn(prefs.theme);return prefs.customTheme?CustomTheme::apply(t):t;}
 inline bool lightTheme(){return palette().light;}
 inline unsigned accentInk(unsigned rgb){return 299*(rgb>>16)+587*((rgb>>8)&255)+114*(rgb&255)>147000?0x15151a:0xffffff;}
 inline int stripMargin(){return prefs.style?prefs.margin:0;}
@@ -72,7 +87,7 @@ inline unsigned stripColor(){
  auto channel=[&](int shift){return (((t.card>>shift)&255)*4+((t.accent>>shift)&255))/5;};
  return (channel(16)<<16)|(channel(8)<<8)|channel(0);
 }
-inline constexpr PCWSTR shellNames[]={L"Свой стиль",L"GNOME",L"Компакт",L"Острова",L"Контур"};
+inline constexpr LabelSet<5> shellNames={{L"Свой стиль",L"GNOME",L"Компакт",L"Острова",L"Контур"},{L"Custom",L"GNOME",L"Compact",L"Islands",L"Outline"}};
 struct Geometry{int panel,style,margin,spacing,radius,surface,icon,gap,corner,padding;bool tint,numbers,clock;};
 inline constexpr Geometry profiles[]={
  {32,1,6,6,16,1,40,12,26,20,false,false,false},
@@ -103,9 +118,11 @@ inline bool settingsIO(bool save,int switchTo=-1){
   int n=field(k,v,lo,hi,step);
   section=L"Shell";return n;
  };
- p.powerLook=field(L"PowerDesign",p.powerLook,0,3);
- p.darkChoice=field(L"DarkChoice",p.darkChoice,0,11);p.lightChoice=field(L"LightChoice",p.lightChoice,0,11);
- p.theme=field(L"Theme",p.theme,0,11);p.icon=shape(L"Icon",p.icon,32,64,8);
+ englishUI=field(L"English",englishUI,0,1)!=0;
+ p.customTheme=field(L"CustomTheme",p.customTheme,0,1)!=0;
+ p.powerLook=field(L"PowerDesign",p.powerLook,0,5);
+ p.darkChoice=field(L"DarkChoice",p.darkChoice,0,themeCount-1);p.lightChoice=field(L"LightChoice",p.lightChoice,0,themeCount-1);
+ p.theme=field(L"Theme",p.theme,0,themeCount-1);p.icon=shape(L"Icon",p.icon,32,64,8);
  p.panel=shape(L"Panel",p.panel,28,40,4);p.speed=field(L"Speed",p.speed,75,150,25);
  p.dim=field(L"Dim",p.dim,25,75);p.animations=field(L"Animations",p.animations,0,1)!=0;
  p.blur=field(L"Blur",p.blur,0,1)!=0;p.fullscreen=field(L"Fullscreen",p.fullscreen,0,1)!=0;

@@ -11,10 +11,10 @@ inline HWND window{};
 inline Canvas view;
 enum Item { None=-1, Lock, Suspend, Restart, Off, Close, Back, Accept };
 enum class Page { Actions, Question, Error };
-inline constexpr PCWSTR names[]={L"Блокировка",L"Сон",L"Перезагрузка",L"Выключение"};
+inline constexpr LabelSet<4> names={{L"Блокировка",L"Сон",L"Перезагрузка",L"Выключение"},{L"Lock",L"Sleep",L"Restart",L"Shut down"}};
 inline constexpr PCWSTR icons[]={L"\uE72E",L"\uE708",L"\uE72C",L"\uE7E8"};
-inline constexpr PCWSTR questions[]={L"",L"Перейти в спящий режим?",L"Перезагрузить компьютер?",L"Выключить компьютер?"};
-inline constexpr PCWSTR commands[]={L"",L"Перейти в сон",L"Перезагрузить",L"Выключить"};
+inline constexpr LabelSet<4> questions={{L"",L"Перейти в спящий режим?",L"Перезагрузить компьютер?",L"Выключить компьютер?"},{L"",L"Put this computer to sleep?",L"Restart this computer?",L"Shut down this computer?"}};
+inline constexpr LabelSet<4> commands={{L"",L"Перейти в сон",L"Перезагрузить",L"Выключить"},{L"",L"Sleep",L"Restart",L"Shut down"}};
 inline int selected=None,hover=None,pressed=None,focus=None;
 inline Page page=Page::Actions;
 inline DWORD errorCode=0;
@@ -65,8 +65,14 @@ inline Box button(int i){
  if(i==Accept)return rect(view.w/2+6,view.h-68,view.w/2-30,44);
  if(i==Back)return page==Page::Error?rect(view.w/2-92,view.h-68,184,44):
                                       rect(24,view.h-68,view.w/2-30,44);
- if(powerDesign()==1)return rect(18+(i%2)*233.f,60+(i/2)*73.f,226,66);
- if(powerDesign()==2)return rect(18,57+i*38.f,view.w-36,36);
+ int layout=powerDesign();
+ if(layout==1)return rect(18+(i%2)*233.f,60+(i/2)*73.f,226,66);
+ if(layout==2)return rect(18,57+i*38.f,view.w-36,36);
+ if(layout==3){
+  float pitch=(view.w-28)/4;
+  return rect(18+i*pitch,62,pitch-8,144);
+ }
+ if(layout==4)return rect(196,57+i*38.f,view.w-214,35);
  float step=(view.w-32)/4;
  return rect(16+i*step,66,step,130);
 }
@@ -106,13 +112,54 @@ inline void paint(){
  auto x=button(Close);
  c.fill(x,16,t.ink,.08f);highlight(Close,x,16,t.ink);c.glyph(L"\uE711",x,13,t.ink);
  if(page==Page::Actions){
-  c.text(L"Питание",rect(58,19,c.w-116,34),21,t.ink,true);
+  c.text(ZL(L"Питание",L"Power"),rect(58,19,c.w-116,34),21,t.ink,true);
+  int layout=powerDesign();
+  auto primary=[&](int i){return i==Off?alert:t.accent;};
+  int active=hover>=Lock&&hover<=Off?hover:focus>=Lock&&focus<=Off?focus:None;
+  if(layout==4){
+   // The illustration reflects the highlighted row but is never clickable.
+   auto tone=primary(active);
+   float y=118+9*(1-reveal),radius=39+7*reveal;
+   c.fill(rect(18,57,162,149),skinRadius(20),tone,.08f);
+   c.fill(rect(99-radius,y-radius,2*radius,2*radius),radius,tone,.11f);
+   c.fill(rect(65,y-34,68,68),34,tone,.17f);
+   c.glyph(active==None?L"\uE945":icons[active],rect(65,y-34,68,68),31,active==Off?alert:t.ink);
+   c.text(active==None?ZL(L"Питание",L"Power"):names[active],rect(23,166,152,28),15,t.ink,true);
+  }
   for(int i=Lock;i<=Off;i++){
    auto b=button(i);
    float shift=(1-reveal)*(7.f+1.8f*i);
    float cx=b.left+width(b)*.5f;
-   if(powerDesign()!=0){
-    bool tiles=powerDesign()==1;
+   if(layout==3){
+    auto tone=primary(i);
+    bool hot=active==i,down=pressed==i&&hover==i;
+    float r=skinRadius(20);
+    c.fill(b,r,tone,hot?.18f:.075f);
+    if(down)c.fill(b,r,tone,.12f);
+    ring(i,b,r);
+    float size=down?46.f:hot?54.f:50.f;
+    auto disc=rect(cx-size/2,b.top+45+shift-size/2,size,size);
+    c.fill(disc,size/2,tone,hot?1.f:.15f);
+    c.glyph(icons[i],disc,24,hot?accentInk(tone):i==Off?alert:t.ink);
+    c.text(names[i],rect(b.left+2,b.top+79+shift,width(b)-4,28),14,t.ink,true);
+    float bar=hot?34.f:14.f;
+    c.fill(rect(cx-bar/2,b.bottom-21,bar,4),2,tone,hot?1.f:.48f);
+    continue;
+   }
+   if(layout==4){
+    auto tone=primary(i);
+    bool hot=active==i;
+    float r=skinRadius(12);
+    c.fill(b,r,hot?tone:t.ink,hot?.16f:.05f);
+    if(pressed==i&&hover==i)c.fill(b,r,tone,.10f);
+    ring(i,b,r);
+    c.glyph(icons[i],rect(b.left+5+shift,b.top,36,height(b)),17,i==Off?alert:t.ink);
+    c.text(names[i],rect(b.left+46+shift,b.top,width(b)-91,height(b)),14,i==Off?alert:t.ink,true,true);
+    if(hot)c.glyph(L"\uE76C",rect(b.right-32,b.top,26,height(b)),11,t.ink);
+    continue;
+   }
+   if(layout!=0){
+    bool tiles=layout==1;
     auto color=i==Off?alert:t.ink;
     b.top+=shift;b.bottom+=shift;
     float r=skinRadius(tiles?16.f:10.f);
@@ -139,19 +186,19 @@ inline void paint(){
   auto disc=rect(c.w/2-28,17,56,56);
   c.fill(disc,28,color,.11f);
   c.glyph(failed?L"\uE7BA":icons[selected],disc,25,color);
-  c.text(failed?L"Не удалось выполнить действие":questions[selected],rect(20,79,c.w-40,32),20,t.ink,true);
+  c.text(failed?ZL(L"Не удалось выполнить действие",L"Action failed"):questions[selected],rect(20,79,c.w-40,32),20,t.ink,true);
   wstring message;
   if(failed){
    if(errorCode==ERROR_NOT_ALL_ASSIGNED||errorCode==ERROR_PRIVILEGE_NOT_HELD||errorCode==ERROR_ACCESS_DENIED)
-    message=L"Для этого действия недостаточно прав.";
-   else if(selected==Suspend&&errorCode==ERROR_NOT_SUPPORTED)message=L"Спящий режим недоступен на этом компьютере.";
-   else message=L"Windows отклонила запрос. Код ошибки "+to_wstring(errorCode)+L".";
-  }else if(selected==Suspend)message=L"Открытые приложения останутся в памяти.";
-  else message=L"Сохраните изменения в открытых приложениях.";
+    message=ZL(L"Для этого действия недостаточно прав.",L"You do not have permission to do this.");
+   else if(selected==Suspend&&errorCode==ERROR_NOT_SUPPORTED)message=ZL(L"Спящий режим недоступен на этом компьютере.",L"Sleep is unavailable on this computer.");
+   else message=ZL(L"Windows отклонила запрос. Код ошибки ",L"Windows denied the request. Error code ")+to_wstring(errorCode)+L".";
+  }else if(selected==Suspend)message=ZL(L"Открытые приложения останутся в памяти.",L"Your apps will stay open.");
+  else message=ZL(L"Сохраните изменения в открытых приложениях.",L"Save changes in your open applications.");
   c.text(message,rect(16,113,c.w-32,26),14,t.sub);
   auto left=button(Back);
   c.fill(left,skinRadius(22),t.ink,.09f);highlight(Back,left,skinRadius(22),t.ink);
-  c.text(failed?L"Назад":L"Отмена",left,15,t.ink,true);
+  c.text(failed?ZL(L"Назад",L"Back"):ZL(L"Отмена",L"Cancel"),left,15,t.ink,true);
   if(!failed){
    auto right=button(Accept);
    unsigned bg=selected==Off?0xc6283b:t.accent;
@@ -196,6 +243,15 @@ inline void navigate(bool backwards){
  else focus+=backwards?-1:1;
  hover=None;InvalidateRect(window,nullptr,FALSE);
 }
+inline int actionFocus(int current,WPARAM key,int layout){
+ if(key==VK_HOME)return Lock;
+ if(key==VK_END)return Off;
+ bool reverse=key==VK_LEFT||key==VK_UP;
+ if(current<Lock||current>Off)return reverse?Off:Lock;
+ // Keep the cursor in the same row/column of the two-by-two grid.
+ if(layout==1)return current^((key==VK_UP||key==VK_DOWN)?2:1);
+ return (current+(reverse?3:1))%4;
+}
 inline LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_ERASEBKGND)return 1;
  if(m==WM_PAINT){
@@ -216,7 +272,10 @@ inline LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  }
  if(m==WM_KEYDOWN){
   if((l&(1LL<<30))||pressed!=None)return 0;
-  if(w==VK_LEFT||w==VK_UP)navigate(true);
+  if(page==Page::Actions&&(w==VK_HOME||w==VK_END||w==VK_LEFT||w==VK_RIGHT||w==VK_UP||w==VK_DOWN)){
+   focus=actionFocus(focus,w,powerDesign());hover=None;InvalidateRect(h,nullptr,FALSE);
+  }
+  else if(w==VK_LEFT||w==VK_UP)navigate(true);
   else if(w==VK_RIGHT||w==VK_DOWN||w==VK_TAB)navigate(w==VK_TAB&&(GetKeyState(VK_SHIFT)&0x8000));
   else if(w==VK_SPACE||w==VK_RETURN)activate(focus);
   else if(w==VK_BACK&&page!=Page::Actions)activate(Back);
@@ -252,7 +311,7 @@ inline void show(POINT anchor){
   WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=className;
   wc.style=CS_DROPSHADOW;wc.lpfnWndProc=proc;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
   if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return;
-  window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,className,L"Питание",WS_POPUP,
+  window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,className,ZL(L"Питание",L"Power"),WS_POPUP,
     anchor.x,anchor.y,1,1,nullptr,nullptr,wc.hInstance,nullptr);
   if(!window)return;
  }

@@ -31,37 +31,40 @@ void systemPanel(int id,POINT p){
  wstring name,detail;
  vector<pair<int,wstring>> rows;
  if(id==WAudio){
-  status();name=L"Звук";detail=muted?L"Звук отключён":L"Громкость системы  "+to_wstring(int(level*100+.5f))+L"%";
-  rows={{1,muted?L"Включить звук":L"Отключить звук"},{2,L"Громкость и быстрые настройки"},{3,L"Микшер приложений"},{4,L"Звук и выбор устройства"}};
+  status();name=ZL(L"Звук",L"Sound");detail=muted?ZL(L"Звук отключён",L"Muted"):ZL(L"Громкость системы  ",L"System volume  ")+to_wstring(int(level*100+.5f))+L"%";
+  rows={{1,muted?ZL(L"Включить звук",L"Unmute"):ZL(L"Отключить звук",L"Mute")},{2,ZL(L"Громкость и быстрые настройки",L"Volume and quick settings")},{3,ZL(L"Микшер приложений",L"Volume mixer")},{4,ZL(L"Звук и выбор устройства",L"Sound and device selection")}};
  }else if(id==WBlue){
-  name=L"Bluetooth";detail=L"Беспроводные устройства";
-  rows={{5,L"Bluetooth и устройства"},{6,L"Мышь и указатель"},{4,L"Звук и выбор устройства"}};
+  name=L"Bluetooth";detail=ZL(L"Беспроводные устройства",L"Wireless devices");
+  rows={{5,ZL(L"Bluetooth и устройства",L"Bluetooth and devices")},{6,ZL(L"Мышь и указатель",L"Mouse and pointer")},{4,ZL(L"Звук и выбор устройства",L"Sound and device selection")}};
  }else if(id==WNetwork||id==WWifi){
-  status();name=L"Сеть";detail=online?L"Интернет подключён":L"Нет доступа к интернету";
+  status();name=ZL(L"Сеть",L"Network");detail=online?ZL(L"Интернет подключён",L"Connected to the internet"):ZL(L"Нет доступа к интернету",L"No internet access");
   if(prefs.placement[WNetwork]&&online)detail=rateText;
-  rows={{7,L"Wi-Fi и доступные сети"},{8,L"Сеть и интернет"},{9,L"Использование данных"}};
+  rows={{7,ZL(L"Wi-Fi и доступные сети",L"Wi-Fi and available networks")},{8,ZL(L"Сеть и интернет",L"Network and internet")},{9,ZL(L"Использование данных",L"Data usage")}};
  }else if(id==WDisk){
-  name=L"Системный диск";detail=diskText+L" свободно";
-  rows={{10,L"Открыть папку диска"},{11,L"Параметры хранилища"},{12,L"Диспетчер задач"}};
+  name=ZL(L"Системный диск",L"System drive");detail=diskText+ZL(L" свободно",L" free");
+  rows={{10,ZL(L"Открыть папку диска",L"Open drive")},{11,ZL(L"Параметры хранилища",L"Storage settings")},{12,ZL(L"Диспетчер задач",L"Task Manager")}};
+ }else if(id==WUptime){
+  name=widgetNames[id];detail=uptimeLabel(GetTickCount64()/60000,false);
+  rows={{12,ZL(L"Диспетчер задач",L"Task Manager")},{13,ZL(L"Сведения о компьютере",L"About this PC")},{16,ZL(L"Параметры энергопотребления",L"Power settings")}};
  }else if(id==WStats){
-  name=L"Производительность";detail=systemText;
-  rows={{12,L"Диспетчер задач"},{13,L"Сведения о компьютере"},{14,L"Виджеты панели"}};
+  name=ZL(L"Производительность",L"Performance");detail=systemText;
+  rows={{12,ZL(L"Диспетчер задач",L"Task Manager")},{13,ZL(L"Сведения о компьютере",L"About this PC")},{14,ZL(L"Виджеты панели",L"Panel widgets")}};
  }else if(id==WBattery){
-  name=L"Питание";SYSTEM_POWER_STATUS power{};
+  name=ZL(L"Питание",L"Power");SYSTEM_POWER_STATUS power{};
   if(GetSystemPowerStatus(&power)){
    detail=power.BatteryLifePercent<=100?to_wstring(power.BatteryLifePercent)+L"%   ·   ":L"";
-   detail+=power.ACLineStatus==1?L"Питание от сети":power.ACLineStatus==0?L"От батареи":L"Состояние неизвестно";
+   detail+=power.ACLineStatus==1?ZL(L"Питание от сети",L"Plugged in"):power.ACLineStatus==0?ZL(L"От батареи",L"On battery"):ZL(L"Состояние неизвестно",L"Status unknown");
   }
-  rows={{15,L"Питание и сон"},{16,L"Параметры энергопотребления"}};
+  rows={{15,ZL(L"Питание и сон",L"Power and sleep")},{16,ZL(L"Параметры энергопотребления",L"Power settings")}};
  }else if(id==WUTC){
-  name=L"Дата и время";detail=utcText;
-  rows={{17,L"Календарь"},{18,L"Параметры даты и времени"}};
+  name=ZL(L"Дата и время",L"Date and time");detail=utcText;
+  rows={{17,ZL(L"Календарь",L"Calendar")},{18,ZL(L"Параметры даты и времени",L"Date and time settings")}};
  }else{
-  name=L"Уведомления";detail=L"Центр уведомлений Windows";
-  rows={{19,L"Уведомления Windows"},{20,L"Параметры уведомлений"},{21,L"Таймер концентрации"}};
+  name=ZL(L"Уведомления",L"Notifications");detail=ZL(L"Центр уведомлений Windows",L"Windows Notification Center");
+  rows={{19,ZL(L"Уведомления Windows",L"Windows notifications")},{20,ZL(L"Параметры уведомлений",L"Notification settings")},{21,ZL(L"Таймер концентрации",L"Focus timer")}};
  }
  int graph=id==WStats?WStats:id==WNetwork&&prefs.placement[WNetwork]?WNetwork:0;
- int choice=panelMenu(control,move(rows),p,name,detail,graph);
+ int choice=panelMenu(control,move(rows),p,name,detail,graph,true);
  PCWSTR uri=nullptr;
  switch(choice){
   case 1:{auto d=audioDevice();if(d&&SUCCEEDED(d->SetMute(!muted,nullptr)))muted=!muted;syncPanels();break;}
@@ -122,7 +125,8 @@ void showWidget(int id,HWND source){
    break;
   }
   case WCalculator:ShellExecute(nullptr,L"open",L"calculator:",nullptr,nullptr,SW_SHOW);break;
-  case WUTC:case WBattery:systemPanel(id,at);break;
+  case WLocks:ShellExecuteW(nullptr,L"open",L"ms-settings:easeofaccess-keyboard",nullptr,nullptr,SW_SHOW);break;
+  case WUptime:case WUTC:case WBattery:systemPanel(id,at);break;
   case WMusic:Player::show(at);break;
   case WLang:{
    HWND h=GetForegroundWindow();
@@ -130,6 +134,7 @@ void showWidget(int id,HWND source){
    SetTimer(control,74,160,nullptr);break;
   }
   case WTheme:
+   prefs.customTheme=false;
    if(lightTheme()){prefs.lightChoice=prefs.theme;prefs.theme=prefs.darkChoice;}
    else{prefs.darkChoice=prefs.theme;prefs.theme=prefs.lightChoice;}
    applyPreferences();break;

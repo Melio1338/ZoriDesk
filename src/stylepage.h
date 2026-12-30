@@ -1,6 +1,6 @@
 // Drawn in the same coordinate space as the rest of the preferences.
 if(tab==4){
- PCWSTR labels[]={L"Сплошная",L"Плавающая",L"Группы",L"Модули"};
+ PCWSTR labels[]={ZL(L"Сплошная",L"Solid"),ZL(L"Плавающая",L"Floating"),ZL(L"Группы",L"Groups"),ZL(L"Модули",L"Modules")};
  for(int j=0;j<4;j++){
   float x=24+144.f*j;
   Box b=rect(x,67,140,94);bool hot=add(b,Style,j,1);
@@ -32,17 +32,17 @@ if(tab==4){
   cv.text(label,rect(43,y,246,48),14,p.fg,true,true);
   return y;
  };
- float y=setting(2,L"Цвет панели");
- PCWSTR tones[]={L"Базовый",L"Мягкий",L"Оттенок"};
+ float y=setting(2,ZL(L"Цвет панели",L"Panel color"));
+ PCWSTR tones[]={ZL(L"Базовый",L"Basic"),ZL(L"Мягкий",L"Soft"),ZL(L"Оттенок",L"Tint")};
  cv.fill(rect(286,y+4,292,40),11,p.chips);
  for(int j=0;j<3;j++)pill(rect(289+j*95.f,y+7,95,34),Surface,j,2,tones[j],prefs.surface==j);
- segments(3,setting(3,L"От края экрана")-8,0,3,12,prefs.margin,false);
- segments(4,setting(4,L"Внутренний отступ, пикс.")-8,0,3,12,prefs.inset,false);
- segments(5,setting(5,L"Между виджетами")-8,0,3,12,prefs.spacing,false);
- segments(6,setting(6,L"Скругление")-8,0,4,20,prefs.radius,false);
- setting(7,L"Выделять часы цветом");
- setting(8,L"Номера рабочих столов");
- if(!prefs.style)cv.text(L"У сплошной панели нет внешних отступов и скругления",rect(25,509,570,24),12,p.sub);
+ segments(3,setting(3,ZL(L"От края экрана",L"Screen edge margin"))-8,0,3,12,prefs.margin,false);
+ segments(4,setting(4,ZL(L"Внутренний отступ, пикс.",L"Inner padding, px"))-8,0,3,12,prefs.inset,false);
+ segments(5,setting(5,ZL(L"Между виджетами",L"Widget spacing"))-8,0,3,12,prefs.spacing,false);
+ segments(6,setting(6,ZL(L"Скругление",L"Rounding"))-8,0,4,20,prefs.radius,false);
+ setting(7,ZL(L"Выделять часы цветом",L"Highlight clock"));
+ setting(8,ZL(L"Номера рабочих столов",L"Desktop numbers"));
+ if(!prefs.style)cv.text(ZL(L"У сплошной панели нет внешних отступов и скругления",L"Solid panels have no outer margin or rounding"),rect(25,509,570,24),12,p.sub);
 }else{
  for(int j=0;j<5;j++){
   float x=24+115.f*j;
@@ -77,14 +77,14 @@ if(tab==4){
   return y;
  };
  group(166,352);
- dockRow(2,L"Док на рабочем столе");
- segments(3,dockRow(3,L"Размер значков, пикс.")-10,32,8,64,prefs.icon,false);
- segments(4,dockRow(4,L"Отступ снизу, пикс.")-10,0,12,24,prefs.dockGap,false);
- segments(5,dockRow(5,L"Скругление углов, пикс.")-10,2,12,26,prefs.dockRadius,false);
- segments(6,dockRow(6,L"Между значками, пикс.")-10,12,8,28,prefs.dockPadding,false);
- dockRow(7,L"Цвет верхней панели");
- dockRow(8,L"Индикаторы приложений");
- float y=dockRow(9,L"Форма индикатора");
+ dockRow(2,ZL(L"Док на рабочем столе",L"Show dock on desktop"));
+ segments(3,dockRow(3,ZL(L"Размер значков, пикс.",L"Icon size, px"))-10,32,8,64,prefs.icon,false);
+ segments(4,dockRow(4,ZL(L"Отступ снизу, пикс.",L"Bottom margin, px"))-10,0,12,24,prefs.dockGap,false);
+ segments(5,dockRow(5,ZL(L"Скругление углов, пикс.",L"Corner radius, px"))-10,2,12,26,prefs.dockRadius,false);
+ segments(6,dockRow(6,ZL(L"Между значками, пикс.",L"Icon spacing, px"))-10,12,8,28,prefs.dockPadding,false);
+ dockRow(7,ZL(L"Цвет верхней панели",L"Use top panel color"));
+ dockRow(8,ZL(L"Индикаторы приложений",L"Running indicators"));
+ float y=dockRow(9,ZL(L"Форма индикатора",L"Indicator style"));
  cv.fill(rect(320,y+2,258,40),11,p.chips);
  for(int n=0;n<5;n++){
   float x=323+n*50.4f;
@@ -92,7 +92,7 @@ if(tab==4){
   bool chosen=prefs.dockMark==n;
   if(add(b,DockMark,n,9))cv.fill(b,8,p.fg,.10f);
   if(chosen)cv.fill(b,8,p.accent);
-  if(!n)cv.text(L"Авто",b,13,chosen?accentInk(p.accent):p.fg,true);
+  if(!n)cv.text(ZL(L"Авто",L"Auto"),b,13,chosen?accentInk(p.accent):p.fg,true);
   else DockLook::mark(cv,x+25.2f,y+22,48,0,n,1.16f,chosen?accentInk(p.accent):p.fg);
  }
 }

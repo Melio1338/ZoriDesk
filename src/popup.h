@@ -1,17 +1,18 @@
 #pragma once
+#include "menuanchor.h"
 namespace Popup {
 PCWSTR symbolFor(const wstring& text){
  struct Mark{PCWSTR key,icon;};
- static constexpr Mark marks[]={
- {L"Завершить",L"\uE711"},{L"Закрыть",L"\uE711"},{L"Выйти",L"\uE7E8"},{L"Питание",L"\uE7E8"},{L"Вернуть панель",L"\uE7E8"},
- {L"Откреп",L"\uE77A"},{L"Закреп",L"\uE718"},{L"Настрой",L"\uE713"},{L"Параметры",L"\uE713"},
- {L"Заблок",L"\uE72E"},{L"Перемещать",L"\uE785"},{L"Темы",L"\uE790"},{L"Стиль",L"\uE790"},
- {L"Календарь",L"\uE787"},{L"Обзор",L"\uE7F4"},{L"Виджеты",L"\uE8A9"},{L"Приложения",L"\uE80A"},
- {L"Открыть папку",L"\uE8B7"},{L"Переименовать",L"\uE70F"},{L"Создать",L"\uE710"},
- {L"Новое",L"\uE710"},{L"＋",L"\uE710"},{L"●",L"\uE73E"},{L"Сеть",L"\uE701"},
- {L"Wi-Fi",L"\uE701"},{L"Bluetooth",L"\uE702"},{L"Звук",L"\uE995"},{L"Микшер",L"\uE9E9"},
- {L"Отключить",L"\uE74F"},{L"Включить",L"\uE995"},{L"Уведомления",L"\uEA8F"},
- {L"Диспетчер",L"\uE9D9"},{L"Отмена",L"\uE711"},{L"Сбросить",L"\uE777"}};
+ const Mark marks[]={
+ {ZL(L"Завершить",L"End task"),L"\uE711"},{ZL(L"Закрыть",L"Close"),L"\uE711"},{ZL(L"Выйти",L"Exit"),L"\uE7E8"},{ZL(L"Питание",L"Power"),L"\uE7E8"},{ZL(L"Вернуть панель",L"Restore taskbar"),L"\uE7E8"},
+ {ZL(L"Откреп",L"Unpin"),L"\uE77A"},{ZL(L"Закреп",L"Pin"),L"\uE718"},{ZL(L"Настрой",L"Settings"),L"\uE713"},{ZL(L"Параметры",L"Settings"),L"\uE713"},
+ {ZL(L"Заблок",L"Lock"),L"\uE72E"},{ZL(L"Перемещать",L"Move"),L"\uE785"},{ZL(L"Темы",L"Themes"),L"\uE790"},{ZL(L"Стиль",L"Style"),L"\uE790"},
+ {ZL(L"Календарь",L"Calendar"),L"\uE787"},{ZL(L"Обзор",L"Overview"),L"\uE7F4"},{ZL(L"Виджеты",L"Widgets"),L"\uE8A9"},{ZL(L"Приложения",L"Applications"),L"\uE80A"},
+ {ZL(L"Открыть папку",L"Open folder"),L"\uE8B7"},{ZL(L"Переименовать",L"Rename"),L"\uE70F"},{ZL(L"Создать",L"Create"),L"\uE710"},
+ {ZL(L"Новое",L"New"),L"\uE710"},{L"＋",L"\uE710"},{L"●",L"\uE73E"},{ZL(L"Сеть",L"Network"),L"\uE701"},
+ {L"Wi-Fi",L"\uE701"},{L"Bluetooth",L"\uE702"},{ZL(L"Звук",L"Sound"),L"\uE995"},{ZL(L"Микшер",L"Mixer"),L"\uE9E9"},
+ {ZL(L"Отключить",L"Disable"),L"\uE74F"},{ZL(L"Включить",L"Enable"),L"\uE995"},{ZL(L"Уведомления",L"Notifications"),L"\uEA8F"},
+ {ZL(L"Диспетчер",L"Manager"),L"\uE9D9"},{ZL(L"Отмена",L"Cancel"),L"\uE711"},{ZL(L"Сбросить",L"Reset"),L"\uE777"}};
  for(auto& mark:marks)if(text.rfind(mark.key,0)==0)return mark.icon;
  return L"\uE76C";
 }
@@ -52,7 +53,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
      if(!cpu)for(int i=0;i<series.size;i++)peak=max(peak,max(series.at(0,i),series.at(1,i)));
      for(int j=0;j<2;j++){
       float y=62+36.f*j;
-      c.text(cpu?(j?L"RAM":L"CPU"):(j?L"Отдача":L"Приём"),rect(19,y,63,32),12,t.sub,true,true);
+      c.text(cpu?(j?L"RAM":L"CPU"):(j?ZL(L"Отдача",L"Upload"):ZL(L"Приём",L"Download")),rect(19,y,63,32),12,t.sub,true,true);
       c.fill(rect(84,y,c.w-104,32),8,t.ink,.055f);
       series.draw(c,j,rect(89,y+5,c.w-114,22),j?t.ink:t.accent,peak);
      }
@@ -64,7 +65,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     float y=s->y(i);if(y+32>c.h&&a[i].first)break;s->limit=i+1;
     if(!a[i].first){c.fill(rect(17,y+4,c.w-34,1),0,t.ink,.13f);continue;}
     auto& label=a[i].second;
-    bool danger=label.find(L"Завершить")==0||label.find(L"Закрыть")==0||label.find(L"Выйти")==0||label.find(L"Сбросить")==0||label.find(L"Расформировать")==0||label.find(L"Вернуть панель")==0;
+    bool danger=label.find(ZL(L"Завершить",L"End task"))==0||label.find(ZL(L"Закрыть",L"Close"))==0||label.find(ZL(L"Выйти",L"Exit"))==0||label.find(ZL(L"Сбросить",L"Reset"))==0||label.find(ZL(L"Расформировать",L"Ungroup"))==0||label.find(ZL(L"Вернуть панель",L"Restore taskbar"))==0;
     auto fg=danger?(t.light?0xb32039:0xff9393):t.ink;
     if(s->hot==i)c.fill(rect(7,y+1,c.w-14,34),skinRadius(9),danger?fg:t.accent,.18f);
     c.glyph(symbolFor(label),rect(13,y,28,36),14,danger?fg:s->hot==i?t.accent:t.sub);
@@ -115,18 +116,19 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  return DefWindowProc(h,m,w,l);
 }
 }
-int panelMenu(HWND owner,vector<pair<int,wstring>> items,POINT p,wstring heading,wstring detail,int graph=0){
+int panelMenu(HWND owner,vector<pair<int,wstring>> items,POINT p,wstring heading,wstring detail,int graph=0,bool widget=false){
  if(menuActive||items.empty())return 0;
  Popup::State state;state.items=move(items);state.heading=move(heading);state.detail=move(detail);state.graph=graph;
  WNDCLASS wc{};wc.style=CS_DROPSHADOW;wc.lpfnWndProc=Popup::proc;wc.hInstance=GetModuleHandle(nullptr);
  wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=L"ZoriDeskMenu";RegisterClass(&wc);
  HWND h=CreateWindowEx(WS_EX_TOOLWINDOW|WS_EX_TOPMOST,wc.lpszClassName,L"ZoriDesk",WS_POPUP,p.x,p.y,1,1,owner,nullptr,wc.hInstance,&state);
  if(!h)return 0;
- MONITORINFO mi{sizeof mi};GetMonitorInfo(MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST),&mi);
+ MONITORINFO mi{sizeof mi};if(!GetMonitorInfo(MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST),&mi)){DestroyWindow(h);return 0;}
  auto b=mi.rcWork;float scale=GetDpiForWindow(h)/96.f;
  int width=min(int(b.right-b.left-12),int(354*scale)),height=min(int(b.bottom-b.top-16),int(ceilf((state.y(int(state.items.size()))+7)*scale)));
- int x=clamp(int(p.x),int(b.left+6),max(int(b.left+6),int(b.right-6-width)));
- int y=clamp(int(p.y+height>b.bottom?p.y-height:p.y),int(b.top+4),int(b.bottom-height-4));
+ int gap=max(4,int(lroundf(6*scale)));
+ int x=MenuAnchor::left(p.x,width,b.left,b.right,6,widget);
+ int y=MenuAnchor::top(p.y,height,b.top,b.bottom,gap,widget);
  menuActive=true;
  auto region=CreateRoundRectRgn(0,0,width+1,height+1,int(2*skinRadius(15)*scale),int(2*skinRadius(15)*scale));
  if(region&&!SetWindowRgn(h,region,FALSE))DeleteObject(region);

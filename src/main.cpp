@@ -177,7 +177,7 @@ bool savePins(){
  for(const auto& a:pins)if(a.name.empty()||a.id.empty()||a.name.size()>4096||a.id.size()>8192)return false;
  wstring tmp=pinpath+L".tmp";ofstream f(tmp,ios::binary|ios::trunc);
  for(auto&a:pins){unsigned short n[]={WORD(a.name.size()),WORD(a.id.size())};f.write((char*)n,4);f.write((char*)a.name.data(),n[0]*2);f.write((char*)a.id.data(),n[1]*2);}
- f.close();if(!f||!MoveFileEx(tmp.c_str(),pinpath.c_str(),MOVEFILE_REPLACE_EXISTING)){DeleteFileW(tmp.c_str());tip(L"Не удалось сохранить избранное");return false;}
+ f.close();if(!f||!MoveFileEx(tmp.c_str(),pinpath.c_str(),MOVEFILE_REPLACE_EXISTING)){DeleteFileW(tmp.c_str());tip(ZL(L"Не удалось сохранить избранное",L"Could not save favorites"));return false;}
  return true;
 }
 int indexOf(const vector<App>& v,const App& a){for(int i=0;i<int(v.size());i++)if(sameApp(v[i],a))return i;return -1;}
@@ -312,7 +312,7 @@ void go(int i){
 #include "quick.h"
 wstring clockText(){
  SYSTEMTIME st;GetLocalTime(&st);wchar_t date[80],tm[80];
- GetDateFormatEx(L"ru-RU",0,&st,prefs.clockDay?L"ddd, d MMM":L"d MMM",date,80,nullptr);GetTimeFormatEx(L"ru-RU",0,&st,L"HH':'mm",tm,80);
+ GetDateFormatEx(ZL(L"ru-RU",L"en-US"),0,&st,prefs.clockDay?L"ddd, d MMM":L"d MMM",date,80,nullptr);GetTimeFormatEx(ZL(L"ru-RU",L"en-US"),0,&st,L"HH':'mm",tm,80);
  return wstring(date)+L"  "+tm;
 }
 #include "productivity.h"
@@ -385,7 +385,7 @@ void appView(float w,float h,float base){
   float labelWidth=min(w-32,400.f);auto t=palette();
   auto label=rect((w-labelWidth)/2,y,labelWidth,28);
   c.fill(label,14,t.card,.94f);
-  c.text(L"Другая раскладка  ·  "+alternateQuery,pad(label,4),13,t.ink,true);
+  c.text(ZL(L"Другая раскладка  ·  ",L"Other keyboard layout  ·  ")+alternateQuery,pad(label,4),13,t.ink,true);
   y+=34;
  }
  if(!Library::current.empty()&&query.empty()){
@@ -399,7 +399,7 @@ void appView(float w,float h,float base){
  capacity=cols*rows;pages=max(1,(int(filtered.size())+capacity-1)/capacity);page=clamp(page,0,pages-1);
  cw=min((w-95)/cols,compact?320.f:160.f);float ch=min(area/rows,compact?72.f:145.f),sz=min({68.f,ch*.53f,cw*.62f});
  y+=(area-rows*ch)*.5f;
- if(filtered.empty())c.text(loaded?L"Ничего не найдено":L"Загрузка приложений…",rect(0,y,w,area),20,0xeeeeee,true);
+ if(filtered.empty())c.text(loaded?ZL(L"Ничего не найдено",L"No results"):ZL(L"Загрузка приложений…",L"Loading applications…"),rect(0,y,w,area),20,0xeeeeee,true);
  for(int i=0;i<capacity&&i+page*capacity<int(filtered.size());i++){
   int idx=filtered[i+page*capacity];float cx=w/2+((i%cols)-(cols-1)/2.f)*cw,cy=y+ch*(i/cols+.5f)-10;
   Box b=rect(cx-cw*.46f,cy-ch*.45f+10,cw*.92f,ch*.90f);
@@ -434,7 +434,7 @@ void windowsView(float w,float h,float base,float t){
   float x=w-28;
   auto t=palette();float sw=min(w*.64f,395.f);
   if(x-w*.5f-sw*.5f>=120)
-   c.text(L"Стол "+to_wstring(desks.active+1),rect(x-108,53,86,32),14,t.ink,true);
+   c.text(ZL(L"Стол ",L"Desk ")+to_wstring(desks.active+1),rect(x-108,53,86,32),14,t.ink,true);
   workspaceClose(desks.active,x,69);
  }
  for(int dir:{-1,1}){
@@ -533,11 +533,11 @@ void paintOverview(){
  if(Library::naming){
   auto theme=palette();float x=w/2,y=h/2;
   c.fill(rect(0,0,w,h),0,0,.48f);c.fill(rect(x-190,y-90,380,180),22,theme.card);
-  c.text(L"Название папки",rect(x-176,y-79,352,32),18,theme.ink,true);
+  c.text(ZL(L"Название папки",L"Folder name"),rect(x-176,y-79,352,32),18,theme.ink,true);
   c.fill(rect(x-166,y-35,332,43),10,theme.field);
   c.text(Library::editing+L"│",rect(x-152,y-35,304,43),16,theme.ink,false,true);
-  c.text(L"Отмена",rect(x-165,y+27,158,38),14,theme.ink,true);
-  Box ok=rect(x+7,y+27,158,38);c.fill(ok,14,theme.accent);c.text(L"Готово",ok,14,accentInk(theme.accent),true);
+  c.text(ZL(L"Отмена",L"Cancel"),rect(x-165,y+27,158,38),14,theme.ink,true);
+  Box ok=rect(x+7,y+27,158,38);c.fill(ok,14,theme.accent);c.text(ZL(L"Готово",L"Done"),ok,14,accentInk(theme.accent),true);
  }
  thumbs(motion.apps<1,t);c.end();motion.presented();
 #ifdef ZORIDESK_PROFILE
@@ -581,7 +581,7 @@ void switchGrid(bool g){
  grid=g;Library::reset();query.clear();Finder::stop();filter();motion.begin(1,g?1.f:0.f,235);
 }
 void togglePin(App a){
- if(!loaded){tip(L"Список приложений ещё загружается");return;}
+ if(!loaded){tip(ZL(L"Список приложений ещё загружается",L"Applications are still loading"));return;}
  auto backup=pins;
  int i=indexOf(pins,a);
  if(i>=0)pins.erase(pins.begin()+i);else if(!a.id.empty()&&pins.size()<40)pins.push_back(a);
@@ -589,18 +589,18 @@ void togglePin(App a){
 }
 #include "popup.h"
 #include "taskaction.h"
-void run(App a){if(launchApp(a))hide(false);else tip(L"Не удалось запустить приложение");}
+void run(App a){if(launchApp(a))hide(false);else tip(ZL(L"Не удалось запустить приложение",L"Could not start application"));}
 void context(Hit b){
  if(b.k==AllApps){post(AppIconPage);return;}
  POINT p;GetCursorPos(&p);
  if(b.k==Workspace||b.k==NewDesk){
-  if(b.k==Workspace&&desks.count()>1&&menu(ov,{{1,L"Закрыть рабочий стол "+to_wstring(b.i+1)}},p)==1){
+  if(b.k==Workspace&&desks.count()>1&&menu(ov,{{1,ZL(L"Закрыть рабочий стол ",L"Close desktop ")+to_wstring(b.i+1)}},p)==1){
    removeWorkspace(b.i);
   }return;
  }
  if(b.k==Folder){
   auto name=Library::folders[-1-b.i];
-  int choice=menu(ov,{{1,L"Открыть папку"},{2,L"Переименовать"},{3,L"Расформировать папку"}},p);
+  int choice=menu(ov,{{1,ZL(L"Открыть папку",L"Open folder")},{2,ZL(L"Переименовать",L"Rename")},{3,ZL(L"Расформировать папку",L"Ungroup folder")}},p);
   if(choice==1)Library::open(b.i);
   if(choice==2)Library::begin(L"",name);
   if(choice==3){for(auto& kv:Library::index)if(kv.second.folder==name)kv.second.folder.clear();Library::update();}
@@ -609,18 +609,18 @@ void context(Hit b){
  if(b.k!=Task&&b.k!=Icon&&b.k!=Program)return;
  App a=b.k==Task?wins[b.i].app:b.k==Icon?dock[b.i]:apps[b.i];
  HWND h=b.k==Task?wins[b.i].hwnd:b.k==Icon?running[b.i]:nullptr;
- vector<pair<int,wstring>> opts={{1,L"Открыть"},{2,indexOf(pins,a)>=0?L"Открепить от дока":L"Закрепить в доке"}};
+ vector<pair<int,wstring>> opts={{1,ZL(L"Открыть",L"Open")},{2,indexOf(pins,a)>=0?ZL(L"Открепить от дока",L"Unpin from dock"):ZL(L"Закрепить в доке",L"Pin to dock")}};
  if(b.k==Program){
   auto& v=Library::index[a.id];
-  opts.insert(opts.begin()+1,{4,v.favorite?L"Открепить в меню":L"Закрепить в меню"});
-  opts.push_back({0,L""});opts.push_back({5,L"Создать папку…"});
-  if(!v.folder.empty())opts.push_back({6,L"Извлечь из папки"});
-  for(int i=0;i<int(Library::folders.size());i++)if(Library::folders[i]!=v.folder)opts.push_back({2000+i,L"В папку  ›  "+Library::folders[i]});
+  opts.insert(opts.begin()+1,{4,v.favorite?ZL(L"Открепить в меню",L"Unpin from grid"):ZL(L"Закрепить в меню",L"Pin to grid")});
+  opts.push_back({0,L""});opts.push_back({5,ZL(L"Создать папку…",L"Create folder…")});
+  if(!v.folder.empty())opts.push_back({6,ZL(L"Извлечь из папки",L"Remove from folder")});
+  for(int i=0;i<int(Library::folders.size());i++)if(Library::folders[i]!=v.folder)opts.push_back({2000+i,ZL(L"В папку  ›  ",L"Move to  ›  ")+Library::folders[i]});
  }
  TaskAction task(h);
- if(h){opts.push_back({7,L"Новое окно"});opts.push_back({0,L""});for(int i=0;i<desks.count();i++)if(i!=desks.active)opts.push_back({10+i,L"На рабочий стол "+to_wstring(i+1)});
- opts.push_back({10+desks.count(),L"На новый рабочий стол"});opts.push_back({0,L""});opts.push_back({3,L"Закрыть окно"});}
- if(task.available())opts.push_back({8,L"Завершить задачу…"});
+ if(h){opts.push_back({7,ZL(L"Новое окно",L"New window")});opts.push_back({0,L""});for(int i=0;i<desks.count();i++)if(i!=desks.active)opts.push_back({10+i,ZL(L"На рабочий стол ",L"Move to desktop ")+to_wstring(i+1)});
+ opts.push_back({10+desks.count(),ZL(L"На новый рабочий стол",L"Move to new desktop")});opts.push_back({0,L""});opts.push_back({3,ZL(L"Закрыть окно",L"Close window")});}
+ if(task.available())opts.push_back({8,ZL(L"Завершить задачу…",L"End task…")});
  int sel=menu(ov,opts,p);
  if(sel==1){if(h)activate(h);else run(a);}else if(sel==2)togglePin(a);
  else if(sel==8)task.ask(ov,p);
@@ -632,7 +632,7 @@ void context(Hit b){
   else v.folder=sel==6?L"":Library::folders[sel-2000];
   Library::update();
  }
- else if(sel>=10){if(!desks.move(h,sel-10))tip(L"Windows не разрешила перенос");tick();}
+ else if(sel>=10){if(!desks.move(h,sel-10))tip(ZL(L"Windows не разрешила перенос",L"Windows could not move the window"));tick();}
 }
 #include "actions.h"
 void click(Hit b){
@@ -658,10 +658,10 @@ void click(Hit b){
 }
 void drop(Hit b){
  if(pressed.k==Task&&pressed.i<int(wins.size())&&(b.k==Workspace||b.k==NewDesk)){
-  if(!desks.move(wins[pressed.i].hwnd,b.i))tip(L"Windows не разрешила перенос");tick();
+  if(!desks.move(wins[pressed.i].hwnd,b.i))tip(ZL(L"Windows не разрешила перенос",L"Windows could not move the window"));tick();
  }
  if(pressed.k==Program||pressed.k==Icon){
-  if(!loaded){tip(L"Список приложений ещё загружается");return;}
+  if(!loaded){tip(ZL(L"Список приложений ещё загружается",L"Applications are still loading"));return;}
   App a=pressed.k==Program?apps[pressed.i]:dock[pressed.i];int i=indexOf(pins,a);
   if(b.k==Icon||b.k==AllApps){
    if(i>=0)pins.erase(pins.begin()+i);
@@ -959,10 +959,10 @@ LRESULT CALLBACK panelProc(HWND h,UINT m,WPARAM w,LPARAM l){
  }
  if(m==WM_RBUTTONUP){
   POINT pt;GetCursorPos(&pt);
-  vector<pair<int,wstring>> opts={{16,editingBars?L"Закрепить панели":L"Перемещать виджеты и значки"},{15,L"Календарь и задачи…"},{14,L"Стиль оболочки…"},{13,L"Оформление панели…"},{10,prefs.resident?L"Скрыть нижний док":L"Показать нижний док"},{7,L"Виджеты панели…"},{8,L"Темы оформления…"},{6,L"Настройки ZoriDesk…"},{0,L""},{1,L"Обзор окон     Win"},{2,L"Приложения"},{0,L""}};
-  desks.refresh();for(int i=0;i<desks.count();i++)opts.push_back({100+i,(i==desks.active?L"●   ":L"     ")+wstring(L"Рабочий стол ")+to_wstring(i+1)});
-  opts.push_back({3,L"＋  Новый рабочий стол"});
-  opts.push_back({0,L""});opts.push_back({11,L"Заблокировать экран"});opts.push_back({12,L"Питание…"});opts.push_back({9,L"Показать панель Windows на 15 с"});opts.push_back({4,L"Параметры Windows"});opts.push_back({5,L"Вернуть панель Windows и выйти"});
+  vector<pair<int,wstring>> opts={{16,editingBars?ZL(L"Закрепить панели",L"Lock panels"):ZL(L"Перемещать виджеты и значки",L"Move widgets and icons")},{15,ZL(L"Календарь и задачи…",L"Calendar and tasks…")},{14,ZL(L"Стиль оболочки…",L"Shell style…")},{13,ZL(L"Оформление панели…",L"Panel appearance…")},{10,prefs.resident?ZL(L"Скрыть нижний док",L"Hide dock"):ZL(L"Показать нижний док",L"Show dock")},{7,ZL(L"Виджеты панели…",L"Panel widgets…")},{8,ZL(L"Темы оформления…",L"Color themes…")},{6,ZL(L"Настройки ZoriDesk…",L"ZoriDesk Settings…")},{0,L""},{1,ZL(L"Обзор окон     Win",L"Window overview     Win")},{2,ZL(L"Приложения",L"Applications")},{0,L""}};
+  desks.refresh();for(int i=0;i<desks.count();i++)opts.push_back({100+i,(i==desks.active?L"●   ":L"     ")+wstring(ZL(L"Рабочий стол ",L"Desktop "))+to_wstring(i+1)});
+  opts.push_back({3,ZL(L"＋  Новый рабочий стол",L"＋  New desktop")});
+  opts.push_back({0,L""});opts.push_back({11,ZL(L"Заблокировать экран",L"Lock screen")});opts.push_back({12,ZL(L"Питание…",L"Power…")});opts.push_back({9,ZL(L"Показать панель Windows на 15 с",L"Show Windows taskbar for 15 s")});opts.push_back({4,ZL(L"Параметры Windows",L"Windows Settings")});opts.push_back({5,ZL(L"Вернуть панель Windows и выйти",L"Restore Windows taskbar and exit")});
   int s=menu(h,opts,pt);if(s==16){editingBars=!editingBars;syncPanels();if(prefWindow)InvalidateRect(prefWindow,nullptr,FALSE);}else if(s==1)post(Show);else if(s==2)post(Grid);else if(s==3)go(desks.count());else if(s>=100)go(s-100);else if(s==4)ShellExecute(nullptr,L"open",L"ms-settings:",NULL,NULL,SW_SHOW);else if(s==5)post(Quit);else if(s==6)post(PreferencesPage);else if(s==7)post(WidgetPage);else if(s==8)post(ThemePage);else if(s==9)peekTaskbar();
   else if(s==10){prefs.resident=!prefs.resident;applyPreferences();Resident::refresh(true);}
   else if(s==11)LockWorkStation();
@@ -994,6 +994,7 @@ LRESULT CALLBACK keys(int n,WPARAM w,LPARAM l){
  static DWORD tap=0;auto e=(KBDLLHOOKSTRUCT*)l;
  if(n>=0&&e->dwExtraInfo!=0x1ABCAA){
   bool up=w==WM_KEYUP||w==WM_SYSKEYUP;
+  if(up&&(e->vkCode==VK_CAPITAL||e->vkCode==VK_NUMLOCK))SetTimer(control,74,100,nullptr);
   static bool cycling=false,tabDown=false,winTab=false,escDown=false;
    if(e->vkCode==VK_ESCAPE&&escDown){if(up)escDown=false;return 1;}
    auto held=[](int vk){return (GetAsyncKeyState(vk)&0x8000)!=0;};
@@ -1276,7 +1277,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,LPWSTR arg,int){
     bool different=QueryFullProcessImageNameW(active,0,other,&cap)&&GetModuleFileNameW(nullptr,here,4096)&&_wcsicmp(other,here);
     CloseHandle(active);
     if(different){
-     MessageBoxW(nullptr,L"Уже запущена другая копия ZoriDesk. Закройте её через Ctrl + Alt + F12 и откройте эту версию снова.",L"ZoriDesk",MB_ICONINFORMATION);
+     MessageBoxW(nullptr,ZL(L"Уже запущена другая копия ZoriDesk. Закройте её через Ctrl + Alt + F12 и откройте эту версию снова.",L"Another copy of ZoriDesk is running. Close it with Ctrl + Alt + F12 and start this version again."),L"ZoriDesk",MB_ICONINFORMATION);
      return 0;
     }
    }
@@ -1302,15 +1303,15 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,LPWSTR arg,int){
  BOOL no=TRUE;DwmSetWindowAttribute(ov,DWMWA_TRANSITIONS_FORCEDISABLED,&no,sizeof no);
  pinpath=dataFolder();
  if(pinpath.empty()||(!CreateDirectoryW(pinpath.c_str(),nullptr)&&GetLastError()!=ERROR_ALREADY_EXISTS)){
-  MessageBoxW(nullptr,L"Нет доступа к папке настроек. Перенесите ZoriDesk в папку с правом записи.",L"ZoriDesk",MB_ICONWARNING);return 5;
+  MessageBoxW(nullptr,ZL(L"Нет доступа к папке настроек. Перенесите ZoriDesk в папку с правом записи.",L"Settings folder unavailable. Move ZoriDesk to a writable location."),L"ZoriDesk",MB_ICONWARNING);return 5;
  }
  settingsPath=pinpath+L"\\settings.ini";
 #ifdef ZORIDESK_PORTABLE
  HANDLE configFile=CreateFileW(settingsPath.c_str(),GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
- if(configFile==INVALID_HANDLE_VALUE){MessageBoxW(nullptr,L"Нет доступа к Data. Распакуйте программу в папку с правом записи.",L"ZoriDesk Portable",MB_ICONWARNING);return 5;}
+ if(configFile==INVALID_HANDLE_VALUE){MessageBoxW(nullptr,ZL(L"Нет доступа к Data. Распакуйте программу в папку с правом записи.",L"Data folder unavailable. Extract ZoriDesk to a writable location."),L"ZoriDesk Portable",MB_ICONWARNING);return 5;}
  CloseHandle(configFile);
 #endif
- settingsIO(false);Library::load();top=prefs.panel;pinpath+=L"\\pins.dat";
+ settingsIO(false);if(prefs.customTheme)CustomTheme::reload();Library::load();top=prefs.panel;pinpath+=L"\\pins.dat";
  desks.refresh();if(!makePanels())return 4;
  if(!preview)Resident::wnd=CreateWindowEx(WS_EX_LAYERED|WS_EX_TOOLWINDOW|WS_EX_TOPMOST|WS_EX_NOACTIVATE,L"ZoriDeskDock",L"ZoriDesk Dock",WS_POPUP,0,0,0,0,nullptr,nullptr,inst,nullptr);
  loader=thread(readApps);

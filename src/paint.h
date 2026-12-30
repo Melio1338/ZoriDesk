@@ -34,6 +34,7 @@ struct Canvas {
  // Two optional gradients per target, invalidated on palette changes.
  ComPtr<ID2D1LinearGradientBrush> dockBrush[2];
  int dockKey[2]={-1,-1};
+ unsigned dockRevision[2]{};
  ComPtr<ID2D1Bitmap> paper,blurred;
  ComPtr<ID2D1BitmapBrush> paperBrush;
  bool gpu=false;
@@ -84,7 +85,7 @@ struct Canvas {
  void text(const wstring& str,Box b,int size=14,unsigned c=0xffffff,bool bold=false,bool left=false,bool sym=false){
   auto& fmt=formats[size*8+bold*4+left*2+sym];
   if(!fmt){
-   if(FAILED(fonts->CreateTextFormat(sym?L"Segoe Fluent Icons":L"Segoe UI",nullptr,bold?DWRITE_FONT_WEIGHT_SEMI_BOLD:DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,float(size),L"ru-RU",&fmt)))return;
+   if(FAILED(fonts->CreateTextFormat(sym?L"Segoe Fluent Icons":L"Segoe UI",nullptr,bold?DWRITE_FONT_WEIGHT_SEMI_BOLD:DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,float(size),ZL(L"ru-RU",L"en-US"),&fmt)))return;
    fmt->SetTextAlignment(left?DWRITE_TEXT_ALIGNMENT_LEADING:DWRITE_TEXT_ALIGNMENT_CENTER);
    fmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
    fmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);

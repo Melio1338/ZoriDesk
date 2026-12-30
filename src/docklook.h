@@ -1,7 +1,7 @@
 #pragma once
 // Identical materials are used on the desktop, in overview and in the picker.
 namespace DockLook {
-inline constexpr PCWSTR titles[]={L"Классика",L"Стекло",L"Сияние",L"Плитки",L"Контур"};
+inline constexpr LabelSet<5> titles={{L"Классика",L"Стекло",L"Сияние",L"Плитки",L"Контур"},{L"Classic",L"Glass",L"Glow",L"Tiles",L"Outline"}};
 inline unsigned mix(unsigned a,unsigned b,unsigned pct){
  auto part=[&](int shift){return ((((a>>shift)&255)*(100-pct)+((b>>shift)&255)*pct+50)/100)<<shift;};
  return part(16)|part(8)|part(0);
@@ -25,8 +25,10 @@ inline void surface(Canvas& c,Box b,float radius,int finish){
  bool glass=finish==1;
  int slot=finish-1;
  int key=prefs.theme*8+(prefs.tintedDock?1+prefs.surface:0);
+ if(prefs.customTheme)key+=128;
  auto& brush=c.dockBrush[slot];
- if(!brush||c.dockKey[slot]!=key){
+ if(!brush||c.dockKey[slot]!=key||c.dockRevision[slot]!=CustomTheme::revision){
+  c.dockRevision[slot]=CustomTheme::revision;
   brush.Reset();
   unsigned edge=t.light?0xe8f2ff:0xffffff;
   unsigned hue=t.light?0x42baca:0x8264eb;

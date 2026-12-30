@@ -1,3 +1,4 @@
+#include "../../src/language.h"
 #include <windows.h>
 #include <mmsystem.h>
 #include <algorithm>

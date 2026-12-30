@@ -26,6 +26,22 @@ void schedule(){}
 #define SetForegroundWindow(h) (activated=h)
 #include "preview.inc"
 int main(){
+ for(int mode=0;mode<3;++mode){
+  for(size_t count:{0,1,2,5}){
+   assert(shouldOpen(true,mode,count)==(count>=2));
+   assert(shouldOpen(false,mode,count)==(mode==2?count>=1:mode==1&&count>=2));
+  }
+ }
+ for(int speed:{50,75,100,125,150}){
+  float previous=0;
+  assert(easeIn(0,speed)==0);
+  for(int ms=1;ms<=350;ms++){
+   float next=easeIn(ms,speed);
+   assert(next>=previous&&next<=1);
+   previous=next;
+  }
+  assert(previous==1&&easeIn(1000,speed)==1);
+ }
  for(float scale:{1.f,1.25f,1.5f,2.f}){
   canvas.s=scale;padPx=LONG(8*scale);span=LONG(212*scale);columns=2;offset=0;
   page();closed=activated=0;
@@ -44,5 +60,5 @@ int main(){
   press(198,142);release(198,142);assert(closed==2&&activated==0);
   press(300,75);release(300,75);assert(activated==3&&closed==2);
  }
- puts("PASS: 4 DPI scales, close button, activation, cancel, stale target, partial wheel, page change. Mock windows only.");
+ puts("PASS: group clicks, 3 hover modes, 5 animation speeds, 4 DPI scales, close, activate, cancel, stale target, wheel and page change. Mock windows only.");
 }

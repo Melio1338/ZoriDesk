@@ -209,7 +209,7 @@ void step(int dir){
    if(match!=apps.end()&&!match->name.empty())a.name=match->name;
    else if(a.name.size()>4&&!_wcsicmp(a.name.c_str()+a.name.size()-4,L".lnk"))a.name.resize(a.name.size()-4);
    else if(a.id.empty()||a.id.find(L'\\')==wstring::npos||a.name.find(L'!')!=wstring::npos)a.name=L"";
-   if(a.name.empty()||a.name==v.title)a.name=IsIconic(v.hwnd)?L"Свёрнуто":L"Окно";
+   if(a.name.empty()||a.name==v.title)a.name=IsIconic(v.hwnd)?ZL(L"Свёрнуто",L"Minimized"):ZL(L"Окно",L"Window");
   }
   // Publish a valid selection before showing the HWND, which can paint synchronously.
   pos=initialSelection(current,root,dir);

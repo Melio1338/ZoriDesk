@@ -50,6 +50,15 @@ constexpr UINT mediaChanged=WM_APP+52;
 ZoriDeskMedia::State nowPlaying;
 wstring langText=L"RU",systemText=L"CPU  —    RAM  —";
 wstring batteryText=L"—",utcText;
+int lockFlags=0;
+ULONGLONG uptimeMinutes=0;
+wstring uptimeLabel(ULONGLONG minutes,bool hoursOnly){
+ wchar_t text[48]{};
+ auto hours=minutes/60;
+ if(hoursOnly)swprintf_s(text,L"%02llu:%02llu",hours,minutes%60);
+ else swprintf_s(text,ZL(L"%llu д %02llu:%02llu",L"%llu d %02llu:%02llu"),hours/24,hours%24,minutes%60);
+ return text;
+}
 bool mediaOn=false;
 wstring rateText=L"↓ —    ↑ —",diskText=L"—";
 int cpuUse=-1,ramUse=-1,dayUse=0,diskUse=-1,batteryPercent=-1;
@@ -77,13 +86,20 @@ struct History {
 wstring transferRate(ULONGLONG bytes,ULONGLONG ms){
  double k=bytes*1000./ms/1024;
  wchar_t b[36];
- if(k>=1024)swprintf_s(b,L"%.1f МБ/с",k/1024);else swprintf_s(b,L"%.0f КБ/с",k);
+ if(k>=1024)swprintf_s(b,ZL(L"%.1f МБ/с",L"%.1f MB/s"),k/1024);else swprintf_s(b,ZL(L"%.0f КБ/с",L"%.0f KB/s"),k);
  return b;
 }
 bool updateWidgets(){
  bool changed=false;
  auto update=[&](wstring& current,wstring next){if(next!=current){changed=true;current=move(next);}};
  auto tick=GetTickCount64();
+ if(prefs.placement[WUptime]&&uptimeMinutes!=tick/60000){
+  uptimeMinutes=tick/60000;changed=true;
+ }
+ if(prefs.placement[WLocks]){
+  int flags=(GetKeyState(VK_CAPITAL)&1)|((GetKeyState(VK_NUMLOCK)&1)<<1);
+  if(flags!=lockFlags){lockFlags=flags;changed=true;}
+ }
  static ULONGLONG diskTick=0,netTick=0,in=0,out=0,interfaces=0;
  if(prefs.placement[WDay]){
   SYSTEMTIME dt{};GetLocalTime(&dt);int n=(dt.wHour*60+dt.wMinute)*100/1440;
@@ -95,7 +111,7 @@ bool updateWidgets(){
    root[3]=0;
    if(GetDiskFreeSpaceExW(root,&free,&total,nullptr)&&total.QuadPart){
     diskUse=clamp(int(100.-100.*free.QuadPart/total.QuadPart),0,100);
-    update(diskText,wstring(root,2)+L" "+to_wstring(free.QuadPart>>30)+L" ГБ");
+    update(diskText,wstring(root,2)+L" "+to_wstring(free.QuadPart>>30)+ZL(L" ГБ",L" GB"));
    }
   }
  }
@@ -121,7 +137,7 @@ bool updateWidgets(){
  if(prefs.placement[WBattery]){
   SYSTEM_POWER_STATUS s{};
   batteryPercent=GetSystemPowerStatus(&s)&&s.BatteryLifePercent<=100?int(s.BatteryLifePercent):-1;
-  update(batteryText,batteryPercent>=0?to_wstring(batteryPercent)+L"%":L"Сеть");
+  update(batteryText,batteryPercent>=0?to_wstring(batteryPercent)+L"%":ZL(L"Сеть",L"Network"));
  }
  if(prefs.placement[WUTC]){
   SYSTEMTIME t;GetSystemTime(&t);wchar_t time[20]{};swprintf_s(time,L"UTC %02d:%02d",t.wHour,t.wMinute);update(utcText,time);
@@ -210,7 +226,7 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
   auto a=p?p->glow[i]:(hot==i?1.f:0.f);
   int mode=prefs.mode[i];
   bool decorate=i!=WClock&&i!=WStats&&i!=WMusic&&i!=WNetwork&&i!=WCountdown&&i!=WDesks&&
-    i!=WCalendar&&i!=WTodos&&i!=WFocus&&i!=WStopwatch&&i!=WVolume&&i!=WBattery&&i!=WDay&&i!=WDisk;
+    i!=WCalendar&&i!=WTodos&&i!=WFocus&&i!=WStopwatch&&i!=WVolume&&i!=WBattery&&i!=WDay&&i!=WDisk&&i!=WUptime&&i!=WLocks;
   bool marked=(i==WClock&&prefs.accentClock)||(decorate&&mode==2);
   auto ink=marked?accentInk(colors.accent):colors.ink;
   float radius=prefs.style?stripRadius():y-3;
@@ -220,6 +236,23 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
   if(decorate&&mode==1)c.line(targetBox,radius,colors.accent,1);
   if(a>0)c.fill(targetBox,radius,ink,.15f*a);
   switch(i){
+   case WUptime:{
+    if(mode==2||len<70){c.glyph(widgetGlyphs[i],b,15,ink);break;}
+    c.glyph(widgetGlyphs[i],rect(b.left+1,0,21,float(top)),14,ink);
+    c.text(uptimeLabel(uptimeMinutes,mode==1),rect(b.left+22,0,len-23,float(top)),12,ink,true);
+    break;
+   }
+   case WLocks:{
+    float pitch=mode?len:len*.5f;
+    for(int j=0;j<2;j++){
+     if(mode&&mode!=j+1)continue;
+     bool on=(lockFlags&(1<<j))!=0;
+     auto key=rect(b.left+(mode?0:j*pitch)+1,y-10,pitch-2,20);
+     c.fill(key,skinRadius(6),on?colors.accent:ink,on?1.f:.08f);
+     c.text(pitch<32?(j?L"N":L"C"):(j?L"Num":L"Caps"),key,pitch<20?10:12,on?accentInk(colors.accent):colors.sub,true);
+    }
+    break;
+   }
    case WDesks:{
     for(int j=0;j<n;j++){
      float pos=row.left+(j+.5f)*row.pitch;
@@ -252,7 +285,7 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
     }
     if(len<72){c.glyph(widgetGlyphs[i],b,15,ink);break;}
     int n=i==WCPU?cpuUse:i==WRAM?ramUse:i==WDay?dayUse:diskUse;
-    wstring s=i==WDisk?diskText:wstring(i==WCPU?L"CPU ":i==WRAM?L"RAM ":L"День ")+(n<0?L"—":to_wstring(n)+L"%");
+    wstring s=i==WDisk?diskText:wstring(i==WCPU?L"CPU ":i==WRAM?L"RAM ":ZL(L"День ",L"Day "))+(n<0?L"—":to_wstring(n)+L"%");
     c.text(s,rect(b.left,0,len,float(top)-4),12,ink,true);
     c.fill(rect(b.left+10,top-6.f,len-20,3),1.5f,ink,.18f);
     if(n>0)c.fill(rect(b.left+10,top-6.f,(len-20)*n/100.f,3),1.5f,i!=WDay&&n>=90?0xf67c68:colors.accent);
@@ -268,7 +301,7 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
     }
     else{
      c.glyph(widgetGlyphs[i],rect(b.left+4,0,25,float(top)),14,ink);
-     c.text(i==WFind?L"Поиск":Productivity::label(5),rect(b.left+27,0,len-33,float(top)),13,ink,true);
+     c.text(i==WFind?ZL(L"Поиск",L"Search"):Productivity::label(5),rect(b.left+27,0,len-33,float(top)),13,ink,true);
     }
     break;
    }
@@ -314,7 +347,7 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
     else{
      c.glyph(nowPlaying.playing?L"\uE995":L"\uE769",rect(b.left+6,0,24,float(top)),15,ink);
      auto& name=mode==1&&!nowPlaying.artist.empty()?nowPlaying.artist:nowPlaying.title;
-     c.text(name.empty()?L"Музыка":name,rect(b.left+29,0,len-34,float(top)),13,ink,true,true);
+     c.text(name.empty()?ZL(L"Музыка",L"Music"):name,rect(b.left+29,0,len-34,float(top)),13,ink,true,true);
     }break;
    case WStats:if(len<60)c.glyph(widgetGlyphs[i],b,15,ink);
     else if(mode==2){

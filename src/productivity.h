@@ -105,7 +105,7 @@ inline wstring label(int tab){
  if(tab==1){read();if(loadError)return L"!";return to_wstring(count_if(tasks.begin(),tasks.end(),[](const Task& t){return !t.checked;}));}
  if(tab==3)return clockText((duration()-min(duration(),focus.elapsed())+999)/1000);
  if(tab==4)return clockText(watch.elapsed()/1000);
- if(tab==5)return timerDone?L"Готово":clockText((timerLimit()-min(timerLimit(),countdown.elapsed())+999)/1000);
+ if(tab==5)return timerDone?ZL(L"Готово",L"Done"):clockText((timerLimit()-min(timerLimit(),countdown.elapsed())+999)/1000);
  return {};
 }
 inline void pulse(){
@@ -124,7 +124,7 @@ inline void pulse(){
  if(page>=3)redraw();
  if(prefs.placement[WFocus]||prefs.placement[WStopwatch]||prefs.placement[WCountdown])syncPanels();
 }
-inline constexpr PCWSTR titles[]={L"Календарь",L"Задачи",L"Заметка",L"Фокус",L"Секундомер",L"Таймер"};
+inline constexpr LabelSet<6> titles={{L"Календарь",L"Задачи",L"Заметка",L"Фокус",L"Секундомер",L"Таймер"},{L"Calendar",L"Tasks",L"Note",L"Focus",L"Stopwatch",L"Timer"}};
 inline constexpr PCWSTR icons[]={L"\uE787",L"\uE73A",L"\uE70B",L"\uE7C1",L"\uE916",L"\uE917"};
 struct Hit {Box b;int id;};
 inline vector<Hit> hits;
@@ -145,8 +145,8 @@ inline void paint(){
  if(page==0){
   SYSTEMTIME now{};GetLocalTime(&now);
   int y=month/12,m=month%12+1;
-  constexpr PCWSTR names[]={L"Январь",L"Февраль",L"Март",L"Апрель",L"Май",L"Июнь",L"Июль",L"Август",L"Сентябрь",L"Октябрь",L"Ноябрь",L"Декабрь"};
-  constexpr PCWSTR days[]={L"пн",L"вт",L"ср",L"чт",L"пт",L"сб",L"вс"};
+  PCWSTR names[]={ZL(L"Январь",L"January"),ZL(L"Февраль",L"February"),ZL(L"Март",L"March"),ZL(L"Апрель",L"April"),ZL(L"Май",L"May"),ZL(L"Июнь",L"June"),ZL(L"Июль",L"July"),ZL(L"Август",L"August"),ZL(L"Сентябрь",L"September"),ZL(L"Октябрь",L"October"),ZL(L"Ноябрь",L"November"),ZL(L"Декабрь",L"December")};
+  PCWSTR days[]={ZL(L"пн",L"Mo"),ZL(L"вт",L"Tu"),ZL(L"ср",L"We"),ZL(L"чт",L"Th"),ZL(L"пт",L"Fr"),ZL(L"сб",L"Sa"),ZL(L"вс",L"Su")};
   button(10,rect(28,120,33,32),L"",false,L"\uE76B");
   button(11,rect(359,120,33,32),L"",false,L"\uE76C");
   c.text(wstring(names[m-1])+L" "+to_wstring(y),rect(69,119,282,32),16,t.ink,true);
@@ -163,16 +163,16 @@ inline void paint(){
    c.text(to_wstring(i),b,14,today?accentInk(t.accent):j%7>=5?t.sub:t.ink,today);
   }
   int elapsed=now.wHour*60+now.wMinute;
-  wchar_t info[48];swprintf_s(info,L"%02d:%02d   ·   Прошло %d%% дня",now.wHour,now.wMinute,elapsed*100/1440);
+  wchar_t info[48];swprintf_s(info,ZL(L"%02d:%02d   ·   Прошло %d%% дня",L"%02d:%02d   ·   %d%% of the day elapsed"),now.wHour,now.wMinute,elapsed*100/1440);
   c.text(info,rect(34,370,232,23),13,t.sub,true,true);
   c.fill(rect(34,396,226,4),2,t.chips);
   if(elapsed)c.fill(rect(34,396,226.f*elapsed/1440,4),2,t.accent);
-  button(12,rect(278,373,110,30),L"Сегодня");
+  button(12,rect(278,373,110,30),ZL(L"Сегодня",L"Today"));
  }else if(page<=2){
   if(page==1){
    c.fill(rect(27,119,316,40),10,t.field);
    button(13,rect(349,119,43,40),L"",false,L"\uE710");
-   if(tasks.empty())c.text(L"Введите задачу и нажмите Enter",rect(24,227,372,40),14,t.sub);
+   if(tasks.empty())c.text(ZL(L"Введите задачу и нажмите Enter",L"Enter a task and press Enter"),rect(24,227,372,40),14,t.sub);
    for(int i=offset;i<min(int(tasks.size()),offset+5);i++){
     float y=165+40.f*(i-offset);auto& task=tasks[i];
     hits.push_back({rect(28,y,321,38),100+i});
@@ -185,10 +185,10 @@ inline void paint(){
    if(offset)button(14,rect(309,371,37,30),L"",false,L"\uE70E");
    if(offset+5<int(tasks.size()))button(15,rect(351,371,37,30),L"",false,L"\uE70D");
   }else c.fill(rect(27,119,366,241),12,t.field);
-  c.text(loadError?L"Не удалось прочитать файл":saveError?L"Ошибка сохранения":dirty?L"Сохранение…":L"Хранится на этом компьютере",rect(31,369,275,34),13,loadError||saveError?0xe96260:t.sub,false,true);
+  c.text(loadError?ZL(L"Не удалось прочитать файл",L"Could not read file"):saveError?ZL(L"Ошибка сохранения",L"Save failed"):dirty?ZL(L"Сохранение…",L"Saving…"):ZL(L"Хранится на этом компьютере",L"Stored on this computer"),rect(31,369,275,34),13,loadError||saveError?0xe96260:t.sub,false,true);
  }else if(page==5){
   bool editing=!countdown.start&&!countdown.saved&&!timerDone;
-  c.text(timerDone?L"Время вышло":editing?L"Введите минуты и секунды":countdown.start?L"Осталось":L"На паузе",rect(25,122,370,32),15,timerDone?t.accent:t.sub,true);
+  c.text(timerDone?ZL(L"Время вышло",L"Time’s up"):editing?ZL(L"Введите минуты и секунды",L"Enter minutes and seconds"):countdown.start?ZL(L"Осталось",L"Remaining"):ZL(L"На паузе",L"Paused"),rect(25,122,370,32),15,timerDone?t.accent:t.sub,true);
   if(editing){
    button(30,rect(34,183,40,40),L"−");
    button(31,rect(346,183,40,40),L"+");
@@ -197,9 +197,9 @@ inline void paint(){
     c.fill(b,13,t.chips);if(timerField==i)c.line(b,13,t.accent,2);
     int v=i?timerSeconds:timerMinutes;
     c.text((v<10?L"0":L"")+to_wstring(v),rect(x,166,120,48),36,t.ink,true);
-    c.text(i?L"сек":L"мин",rect(x,213,120,22),12,t.sub,true);
+    c.text(i?ZL(L"сек",L"sec"):ZL(L"мин",L"min"),rect(x,213,120,22),12,t.sub,true);
    }
-   for(int i=0;i<5;i++)button(32+i,rect(34+71.f*i,280,67,36),to_wstring(presets[i])+L" м",!timerSeconds&&timerMinutes==presets[i]);
+   for(int i=0;i<5;i++)button(32+i,rect(34+71.f*i,280,67,36),to_wstring(presets[i])+ZL(L" м",L" m"),!timerSeconds&&timerMinutes==presets[i]);
   }else{
    c.text(clockText(timerLimit()/1000),rect(32,280,356,36),14,t.sub,true);
    c.text(timerDone?L"00:00":label(5),rect(77,162,266,82),timerMinutes>=60?40:54,timerDone?t.accent:t.ink,true);
@@ -207,22 +207,22 @@ inline void paint(){
   c.fill(rect(44,253,332,6),3,t.chips);
   float remaining=timerDone||!timerLimit()?0.f:max(0.f,1.f-float(countdown.elapsed())/timerLimit());
   if(remaining>0)c.fill(rect(44,253,332*remaining,6),3,t.accent);
-  button(16,rect(33,342,171,46),timerDone?L"Повторить":countdown.start?L"Пауза":countdown.saved?L"Продолжить":L"Старт",true);
-  button(17,rect(216,342,171,46),L"Сбросить");
+  button(16,rect(33,342,171,46),timerDone?ZL(L"Повторить",L"Retry"):countdown.start?ZL(L"Пауза",L"Pause"):countdown.saved?ZL(L"Продолжить",L"Resume"):ZL(L"Старт",L"Start"),true);
+  button(17,rect(216,342,171,46),ZL(L"Сбросить",L"Reset"));
  }else{
   bool pom=page==3;auto& clock=pom?focus:watch;
-  c.text(pom?rest?L"Перерыв":L"Концентрация":L"Время с начала отсчёта",rect(22,130,376,30),15,t.sub,true);
+  c.text(pom?rest?ZL(L"Перерыв",L"Break"):ZL(L"Концентрация",L"Focus"):ZL(L"Время с начала отсчёта",L"Elapsed time"),rect(22,130,376,30),15,t.sub,true);
   c.text(label(page),rect(22,173,376,82),54,t.ink,true);
   if(pom){
    c.fill(rect(48,257,324,5),3,t.chips);
    float progress=min(1.f,float(clock.elapsed())/duration());
    if(progress>0)c.fill(rect(48,257,324*progress,5),3,t.accent);
    int choices[]={15,25,45};
-   if(!clock.elapsed()&&!clock.start&&!rest)for(int i=0;i<3;i++)button(20+i,rect(62+101.f*i,282,94,32),to_wstring(choices[i])+L" мин",minutes==choices[i]);
-   else c.text(L"Завершено сеансов  ·  "+to_wstring(sessions),rect(32,281,356,34),14,t.sub);
+   if(!clock.elapsed()&&!clock.start&&!rest)for(int i=0;i<3;i++)button(20+i,rect(62+101.f*i,282,94,32),to_wstring(choices[i])+ZL(L" мин",L" min"),minutes==choices[i]);
+   else c.text(ZL(L"Завершено сеансов  ·  ",L"Sessions completed  ·  ")+to_wstring(sessions),rect(32,281,356,34),14,t.sub);
   }
-  button(16,rect(33,342,171,46),clock.start?L"Пауза":clock.saved?L"Продолжить":L"Старт",true);
-  button(17,rect(216,342,171,46),L"Сбросить");
+  button(16,rect(33,342,171,46),clock.start?ZL(L"Пауза",L"Pause"):clock.saved?ZL(L"Продолжить",L"Resume"):ZL(L"Старт",L"Start"),true);
+  button(17,rect(216,342,171,46),ZL(L"Сбросить",L"Reset"));
  }
  c.end();
 }

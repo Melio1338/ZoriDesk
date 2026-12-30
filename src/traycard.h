@@ -40,7 +40,7 @@ struct Card{
   if(!layer.begin(hwnd,c)){done=true;return;}
   c.fill(rect(0,0,c.w,c.h),skinRadius(21),t.card);
   c.rt->DrawRoundedRectangle(D2D1::RoundedRect(rect(.5f,.5f,c.w-1,c.h-1),skinRadius(21),skinRadius(21)),c.color(t.ink,.13f),1);
-  c.text(L"Трей",rect(16,7,c.w-142,32),15,t.ink,true,true);
+  c.text(ZL(L"Трей",L"Tray"),rect(16,7,c.w-142,32),15,t.ink,true,true);
   c.fill(setting(),skinRadius(16),t.ink,hot==-2?.15f:.06f);
   c.glyph(L"\uE713",setting(),15,t.ink);
   c.fill(stock(),skinRadius(14),t.ink,hot==-3?.15f:.07f);
@@ -152,7 +152,7 @@ inline int showNativeTray(POINT at){
   auto base=dataFolder();
   if(!base.empty()){
    settingsPath=base+L"\\settings.ini";
-   settingsIO(false);
+   settingsIO(false);if(prefs.customTheme)CustomTheme::reload();
   }
   TrayCard::Card{}.run(at,popup);
   formats.clear();fonts.Reset();factory.Reset();wic.Reset();

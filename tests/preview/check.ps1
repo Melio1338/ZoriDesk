@@ -1,7 +1,8 @@
+param([string]$Source="$PSScriptRoot/../../src/dockpreview.h")
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try{
- $src=Get-Content ../../src/dockpreview.h -Raw -Encoding utf8
+ $src=Get-Content $Source -Raw -Encoding utf8
  function Read-Part($from,$to){
   $i=$src.IndexOf($from)
   if($i -lt 0){throw "Missing $from"}

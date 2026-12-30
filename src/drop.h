@@ -18,7 +18,7 @@ inline bool parse(const wstring& path,App& result){
 inline void notify(PCWSTR reason){
  if(!wnd||exiting||menuActive)return;
  RECT r{};GetWindowRect(wnd,&r);
- panelMenu(wnd,{{1,L"Понятно"}},{r.left,r.top},L"Закрепление в доке",reason);
+ panelMenu(wnd,{{1,ZL(L"Понятно",L"OK")}},{r.left,r.top},ZL(L"Закрепление в доке",L"Pin to dock"),reason);
 }
 inline void add(const vector<wstring>& paths,int atIndex){
  if(!loaded||exiting||opened||menuActive||!wnd)return;
@@ -30,18 +30,18 @@ inline void add(const vector<wstring>& paths,int atIndex){
   if(!parse(path,a)){++bad;continue;}
   rememberShortcut(a);
   if(indexOf(next,a)>=0){++duplicates;continue;}
-  if(next.size()>=cap){notify(L"В доке помещается до 40 закреплений");return;}
+  if(next.size()>=cap){notify(ZL(L"В доке помещается до 40 закреплений",L"You can pin up to 40 apps"));return;}
   next.insert(next.begin()+pos++,move(a));
  }
  if(next.size()==pins.size()){
-  notify(bad?L"Нужен доступный ярлык .lnk или файл .exe":L"Уже закреплено в доке");
+  notify(bad?ZL(L"Нужен доступный ярлык .lnk или файл .exe",L"Choose an accessible .lnk or .exe file"):ZL(L"Уже закреплено в доке",L"Already pinned to dock"));
   return;
  }
  cancelDrag(wnd);DockPreview::dismiss();
  pins.swap(next);
- if(!savePins()){pins.swap(next);notify(L"Не удалось сохранить изменения");return;}
+ if(!savePins()){pins.swap(next);notify(ZL(L"Не удалось сохранить изменения",L"Could not save changes"));return;}
  buildDock();c.clearImages();trimIcons(true);refresh(true);
- if(bad||duplicates)notify(bad?L"Недоступные или неподходящие файлы пропущены":L"Повторные закрепления пропущены");
+ if(bad||duplicates)notify(bad?ZL(L"Недоступные или неподходящие файлы пропущены",L"Skipped unavailable or unsupported files"):ZL(L"Повторные закрепления пропущены",L"Skipped duplicates"));
 }
 inline void drop(HDROP files){
  if(!files)return;
@@ -59,7 +59,7 @@ inline void drop(HDROP files){
   paths.push_back(move(path));
  }
  DragFinish(files);
- if(count>cap){notify(L"Выберите не более 40 файлов за один раз");return;}
+ if(count>cap){notify(ZL(L"Выберите не более 40 файлов за один раз",L"Choose up to 40 files at a time"));return;}
  int slot=inside&&pitch>0&&c.s>0?max(0,int((pt.x/c.s-10)/pitch+.5f)):-1;
  if(!paths.empty())add(paths,slot);
 }
@@ -67,11 +67,11 @@ inline void choose(){
  if(!loaded||exiting||opened||menuActive)return;
  wchar_t path[8193]{};
  OPENFILENAMEW d{sizeof d};d.hwndOwner=wnd;d.lpstrFile=path;d.nMaxFile=ARRAYSIZE(path);
- d.lpstrTitle=L"Закрепить в доке";
- d.lpstrFilter=L"Ярлыки и приложения (*.lnk; *.exe)\0*.lnk;*.exe\0\0";
+ d.lpstrTitle=ZL(L"Закрепить в доке",L"Pin to dock");
+ d.lpstrFilter=ZL(L"Ярлыки и приложения (*.lnk; *.exe)\0*.lnk;*.exe\0\0",L"Shortcuts and applications (*.lnk; *.exe)\0*.lnk;*.exe\0\0");
  d.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_DONTADDTORECENT|OFN_NODEREFERENCELINKS;
  menuActive=true;auto ok=GetOpenFileNameW(&d);menuActive=false;
  if(ok)add({path},-1);
- else if(CommDlgExtendedError())notify(L"Не удалось открыть окно выбора файла");
+ else if(CommDlgExtendedError())notify(ZL(L"Не удалось открыть окно выбора файла",L"Could not open file picker"));
 }
 }

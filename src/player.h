@@ -116,10 +116,10 @@ inline void paint(){
   disc(10,p.accent);disc(2.7f,p.back);
  }else c.glyph(L"\uE8D6",art,26,soft);
  const auto label=state.available?
-   (state.title.empty()?std::wstring(L"Без названия"):state.title):std::wstring(L"Нет активного плеера");
+   (state.title.empty()?std::wstring(ZL(L"Без названия",L"Untitled")):state.title):std::wstring(ZL(L"Нет активного плеера",L"No active player"));
  const auto detail=state.available?
-   (state.artist.empty()?std::wstring(state.playing?L"Воспроизводится":L"На паузе"):state.artist)
-   :std::wstring(L"Запустите музыку или видео");
+   (state.artist.empty()?std::wstring(state.playing?ZL(L"Воспроизводится",L"Playing"):ZL(L"На паузе",L"Paused")):state.artist)
+   :std::wstring(ZL(L"Запустите музыку или видео",L"Play music or a video"));
  c.text(label,rect(94,24,c.w-148,26),16,p.ink,true,true);
  c.text(detail,rect(94,50,c.w-114,22),13,soft,false,true);
  const wchar_t* symbols[]={L"\uE892",state.playing?L"\uE769":L"\uE768",L"\uE893",L"\uE711"};
@@ -214,7 +214,7 @@ inline void show(POINT anchor){
   WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=className;
   wc.style=CS_DROPSHADOW;wc.lpfnWndProc=proc;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
   if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return;
-  window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,className,L"Медиаплеер",WS_POPUP,
+  window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,className,ZL(L"Медиаплеер",L"Media player"),WS_POPUP,
                          anchor.x,anchor.y,1,1,nullptr,nullptr,wc.hInstance,nullptr);
   if(!window)return;
  }

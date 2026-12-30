@@ -10,20 +10,20 @@ inline void editWidget(int choice){
  applyPreferences();redraw();
 }
 inline void widgets(Palette p){
- cv.text(L"Виджеты",rect(26,63,107,28),16,p.fg,true,true);
+ cv.text(ZL(L"Виджеты",L"Widgets"),rect(26,63,107,28),16,p.fg,true,true);
  auto search=rect(123,62,276,31);
  cv.fill(search,11,p.card);if(filtering)cv.line(search,11,p.accent,1.5f);
  cv.glyph(L"\uE721",rect(128,62,27,31),14,filtering?p.accent:p.sub);
- cv.text(filtering?widgetQuery+L"│":widgetQuery.empty()?(editingBars?L"Переносите на панелях":L"Найти виджет    Ctrl+F"):widgetQuery,rect(158,62,209,31),13,filtering||!widgetQuery.empty()?p.fg:p.sub,false,true);
+ cv.text(filtering?widgetQuery+L"│":widgetQuery.empty()?(editingBars?ZL(L"Переносите на панелях",L"Drag items on the panels"):ZL(L"Найти виджет    Ctrl+F",L"Find widget    Ctrl+F")):widgetQuery,rect(158,62,209,31),13,filtering||!widgetQuery.empty()?p.fg:p.sub,false,true);
  if(!widgetQuery.empty())cv.glyph(L"\uE711",rect(366,62,30,31),12,p.sub);
  auto lock=rect(407,62,184,31);
  cv.fill(lock,12,editingBars?p.accent:p.card);
  if(add(lock,Widget,-1,0))cv.fill(lock,12,p.fg,.1f);
  auto ink=editingBars?accentInk(p.accent):p.fg;
  cv.glyph(editingBars?L"\uE785":L"\uE72E",rect(413,62,30,31),14,ink);
- cv.text(editingBars?L"Закрепить панели":L"Разблокировать",rect(442,62,142,31),13,ink,true);
+ cv.text(editingBars?ZL(L"Закрепить панели",L"Lock panels"):ZL(L"Разблокировать",L"Unlock"),rect(442,62,142,31),13,ink,true);
  cv.fill(rect(24,99,572,424),15,p.card);
- if(!matchCount)cv.text(L"Виджеты не найдены",rect(40,290,540,32),16,p.sub,true);
+ if(!matchCount)cv.text(ZL(L"Виджеты не найдены",L"No widgets found"),rect(40,290,540,32),16,p.sub,true);
  for(int row=1;row<=11&&row+widgetOffset<=matchCount;row++){
   int id=widgetRow(row),place=prefs.placement[id];float y=99+(row-1)*38.5f;
   if(row>1)cv.fill(rect(42,y,534,1),0,p.fg,.08f);
@@ -32,20 +32,22 @@ inline void widgets(Palette p){
   button(6,rect(31,y+1,221,36));
   cv.glyph(widgetGlyphs[id],rect(36,y,30,38),17,place?p.fg:p.sub);
   cv.text(widgetNames[id],rect(71,y,183,38),14,place?p.fg:p.sub,place!=0,true);
-  static constexpr PCWSTR modes[][3]={
-   {L"Простой",L"Контур",L"Заливка"},
-   {L"Проценты",L"Шкалы",L"Мини"},
-   {L"Авто",L"Время",L"ДД.ММ"},
-   {L"Трек",L"Артист",L"Значок"},
-   {L"Авто",L"Точки",L"Номера"},
-   {L"Оба",L"Приём",L"Отдача"},
-   {L"Полный",L"Число",L"Значок"},
-   {L"Полный",L"Значок",L"Заливка"},
-   {L"Полный",L"Число",L"Точки"},
-   {L"Шкала",L"Процент",L"Точки"}
+  const PCWSTR modes[][3]={
+   {ZL(L"Простой",L"Simple"),ZL(L"Контур",L"Outline"),ZL(L"Заливка",L"Fill")},
+   {ZL(L"Проценты",L"Percentages"),ZL(L"Шкалы",L"Meters"),ZL(L"Мини",L"Mini")},
+   {ZL(L"Авто",L"Auto"),ZL(L"Время",L"Time"),ZL(L"ДД.ММ",L"DD.MM")},
+   {ZL(L"Трек",L"Track"),ZL(L"Артист",L"Artist"),ZL(L"Значок",L"Icon")},
+   {ZL(L"Авто",L"Auto"),ZL(L"Точки",L"Dots"),ZL(L"Номера",L"Numbers")},
+   {ZL(L"Оба",L"Both"),ZL(L"Приём",L"Download"),ZL(L"Отдача",L"Upload")},
+   {ZL(L"Полный",L"Full"),ZL(L"Число",L"Number"),ZL(L"Значок",L"Icon")},
+   {ZL(L"Полный",L"Full"),ZL(L"Значок",L"Icon"),ZL(L"Заливка",L"Fill")},
+   {ZL(L"Полный",L"Full"),ZL(L"Число",L"Number"),ZL(L"Точки",L"Dots")},
+   {ZL(L"Шкала",L"Meter"),ZL(L"Процент",L"Percent"),ZL(L"Точки",L"Dots")},
+   {ZL(L"Дни",L"Days"),ZL(L"Часы",L"Hours"),ZL(L"Значок",L"Icon")},
+   {ZL(L"Оба",L"Both"),L"Caps",L"Num"}
   };
   int group=id==WStats?1:id==WClock?2:id==WMusic?3:id==WDesks?4:id==WNetwork?5:
-   id==WBattery?8:id==WDisk||id==WDay?9:
+   id==WUptime?10:id==WLocks?11:id==WBattery?8:id==WDisk||id==WDay?9:
    id==WCalendar||id==WTodos||id==WFocus||id==WStopwatch||id==WVolume||id==WCountdown?6:id==WFind?7:0;
   for(int j=0;j<3;j++){
    Box b=rect(256+j*85.f,y+5,82,29);bool on=prefs.mode[id]==j;

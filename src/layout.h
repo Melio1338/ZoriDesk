@@ -11,6 +11,8 @@ struct Slots{
   const float icon=prefs.style==3?30.f:25.f;
   float sizes[WCount]={0,visibleDots()*24.f+6,
    prefs.timeOnly?56.f:prefs.clockDay?144.f:117.f,76,icon,icon,icon,32,145,icon,icon,icon,55,62,icon,82,100,75,75,80,icon,icon,icon,100,84,84,101,155,79,icon,82,icon,icon,icon};
+  sizes[WUptime]=prefs.mode[WUptime]==2?icon:prefs.mode[WUptime]==1?89.f:110.f;
+  sizes[WLocks]=prefs.mode[WLocks]?48.f:94.f;
   if(prefs.mode[WClock])sizes[WClock]=prefs.mode[WClock]==1?56.f:92.f;
   if(nowPlaying.available&&prefs.mode[WMusic]!=2){
    auto& name=prefs.mode[WMusic]==1&&!nowPlaying.artist.empty()?nowPlaying.artist:nowPlaying.title;

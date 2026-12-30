@@ -59,7 +59,7 @@ void filter(){
 }
 namespace Library{
 void update(){
- if(!save())tip(L"Не удалось сохранить сетку");
+ if(!save())tip(ZL(L"Не удалось сохранить сетку",L"Could not save app grid"));
  query.clear();filter();if(filtered.empty()&&!current.empty()){current.clear();filter();}
  InvalidateRect(ov,nullptr,FALSE);
 }

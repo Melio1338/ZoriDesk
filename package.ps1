@@ -8,10 +8,10 @@ if(Test-Path -LiteralPath $Destination){throw 'Choose a new output folder. Exist
 & "$src/build.cmd" portable
 if($LASTEXITCODE){throw 'Compilation failed'}
 $dist=New-Item -ItemType Directory -Path $Destination
-$bundle=Join-Path $dist.FullName 'ZoriDesk-14-Portable'
+$bundle=Join-Path $dist.FullName 'ZoriDesk-15-Portable'
 New-Item -ItemType Directory -Path $bundle|Out-Null
-Copy-Item -LiteralPath "$src/portable/ZoriDesk.exe","$src/README.txt","$src/Adwaita.txt","$src/VDA-LICENSE.txt" -Destination $bundle
-Copy-Item -LiteralPath "$src/licenses" -Recurse -Destination $bundle
+Copy-Item -LiteralPath "$src/portable/ZoriDesk.exe","$src/README.txt","$src/README.en.txt","$src/Adwaita.txt","$src/VDA-LICENSE.txt" -Destination $bundle
+Copy-Item -LiteralPath "$src/themes","$src/licenses" -Recurse -Destination $bundle
 foreach($item in 'Appearance','Calendar','Exit','Find','Focus','Music','Notes','Power','Settings','Stopwatch','Style','Tasks','Themes','Timer','Tray','Widgets'){
  $command=if($item -eq 'Exit'){'quit'}else{$item.ToLowerInvariant()}
  Set-Content -LiteralPath "$bundle/$item.cmd" -Encoding ascii -Value @('@echo off',('start "" "%~dp0ZoriDesk.exe" --'+$command))
