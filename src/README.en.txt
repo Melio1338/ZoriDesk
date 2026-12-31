@@ -1,4 +1,7 @@
-ZoriDesk 17 Beta · Windows 11 x64
+ZoriDesk 18 Beta · Windows 11 x64
+
+Hover over the player timeline to preview a position. Click −10 or +10 repeatedly
+to skip in ten-second steps when supported. Click the duration to show time left.
 
 Use the sidebar, Ctrl + 1–7 or Ctrl + (Shift +) Tab in Settings.
 Save three appearance and widget profiles under Shell. All share one theme.css file,

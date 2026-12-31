@@ -1,6 +1,7 @@
 #pragma once
 #include "paint.h"
 #include "media.h"
+#include "playerseek.h"
 #include <windowsx.h>
 #include <endpointvolume.h>
 
@@ -26,13 +27,22 @@ inline ComPtr<IAudioEndpointVolume> output;
 inline int wheel=0,lastPercent=-1;
 inline bool lastMute=false;
 inline constexpr UINT_PTR timelineTimer=3;
-inline long long scrub=0;
+inline long long scrub=0,hoverTime=0;
+inline bool remaining=false;
+inline PlayerSeek::Preview pendingSeek;
+inline constexpr UINT_PTR seekTimer=4;
+inline void requestSeek(long long value){
+ if(!state.seekable)return;
+ auto target=pendingSeek.set(state,value,GetTickCount64());
+ ZoriDeskMedia::seek(target,state.revision);
+ if(!SetTimer(window,seekTimer,920,nullptr))pendingSeek={};
+ InvalidateRect(window,nullptr,FALSE);
+}
 inline Box timelineBox(){return rect(76,102,view.w-152,5);}
 inline Box trackBox(){return rect(65,210,view.w-139,6);}
 inline long long position(){
  if(pressed==6)return std::clamp(scrub,state.seekMin,state.seekMax);
- auto elapsed=state.playing?GetTickCount64()-state.measured:0;
- return std::clamp(state.position+static_cast<long long>(elapsed*state.rate),0LL,state.duration);
+ return pendingSeek.position(state,GetTickCount64());
 }
 inline std::wstring timestamp(long long ms){
  int n=int(ms/1000);
@@ -84,9 +94,12 @@ inline void changeVolume(int percent,bool toggle=false,bool allowUnmute=true){
 
 inline void update(){
  if(!window||!IsWindowVisible(window))return;
- auto old=state.revision;
+ auto old=state.revision,source=state.source;
  state=ZoriDeskMedia::snapshot();
- if((pressed==6&&!state.seekable)||((pressed==6||(pressed>=0&&pressed<3))&&old!=state.revision)){
+ pendingSeek.reconcile(state,GetTickCount64());
+ const bool changed=old!=state.revision||source!=state.source;
+ if(changed||!state.seekable)hot=-1;
+ if((pressed>=6&&(!state.seekable||changed))||((pressed>=0&&pressed<3)&&changed)){
   pressed=-1;if(GetCapture()==window)ReleaseCapture();
  }
  syncClock();
@@ -96,6 +109,7 @@ inline void update(){
 inline void dismiss(){
  if(!window)return;
  KillTimer(window,entrance);
+ KillTimer(window,seekTimer);pendingSeek={};
  KillTimer(window,timelineTimer);ZoriDeskMedia::watchTimeline(false);
  KillTimer(window,audioTimer);output.Reset();
  if(GetCapture()==window)ReleaseCapture();
@@ -110,6 +124,8 @@ inline void destroy(){
 
 // 0 previous, 1 play/pause, 2 next, 3 dismiss, 4 mute, 5 master volume, 6 seek.
 inline Box button(int id){
+ if(id==7||id==8)return rect(id==7?20.f:view.w-62,134,42,38);
+ if(id==9)return rect(view.w-64,88,61,32);
  if(id==4)return rect(17,195,36,36);
  if(id==5)return pad(trackBox(),-10);
  if(id==3)return rect(view.w-46,16,30,30);
@@ -117,7 +133,11 @@ inline Box button(int id){
  return rect(view.w/2+(id-1)*68-r,153-r,2*r,2*r);
 }
 inline int hitTest(float x,float y){
- if(state.seekable&&inside(pad(timelineBox(),-10),x,y))return 6;
+ if(state.duration&&inside(button(9),x,y))return 9;
+ if(state.seekable){
+  if(inside(pad(timelineBox(),-10),x,y))return 6;
+  for(int i:{7,8})if(inside(button(i),x,y))return i;
+ }
  for(int i=state.available?0:3;i<=(output?5:3);i++)if(inside(button(i),x,y))return i;
  return -1;
 }
@@ -158,7 +178,21 @@ inline void paint(){
    c.fill(rect(b.left+fill-r,104.5f-r,2*r,2*r),r,p.accent);
   }
   c.text(timestamp(value),rect(5,92,63,24),12,soft,true);
-  c.text(timestamp(state.duration),rect(c.w-68,92,63,24),12,soft,true);
+  if(hot==9)c.fill(button(9),10,p.ink,.09f);
+  auto total=remaining?L"−"+timestamp(state.duration-value):timestamp(state.duration);
+  c.text(total,button(9),total.size()>7?10:12,soft,true);
+  if(state.seekable&&(pressed==6||(hot==6&&pressed<0))){
+   auto t=pressed==6?value:std::clamp(hoverTime,state.seekMin,state.seekMax);
+   auto x=b.left+width(b)*float(double(t)/state.duration);
+   c.fill(rect(x-36,68,72,25),10,p.ink);
+   c.text(timestamp(t),rect(x-36,68,72,25),12,p.dash,true);
+   c.fill(rect(x-1,93,2,11),1,p.ink);
+  }
+  if(state.seekable)for(int i:{7,8}){
+   auto skip=button(i);
+   c.fill(skip,13,p.ink,hot==i?(pressed==i?.22f:.14f):.06f);
+   c.text(i==7?L"−10":L"+10",skip,13,p.ink,true);
+  }
  }else c.text(ZL(L"Пробел · Пауза     ↑ ↓ · Громкость     M · Звук",L"Space · Pause     ↑ ↓ · Volume     M · Mute"),rect(10,92,c.w-20,24),12,soft);
  const wchar_t* symbols[]={L"\uE892",state.playing?L"\uE769":L"\uE768",L"\uE893",L"\uE711"};
  for(int i=0;i<4;i++){
@@ -192,6 +226,9 @@ inline LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   PAINTSTRUCT ps;BeginPaint(h,&ps);if(IsWindowVisible(h))paint();EndPaint(h,&ps);return 0;
  }
  if(m==WM_ERASEBKGND)return 1;
+ if(m==WM_TIMER&&w==seekTimer){
+  KillTimer(h,seekTimer);pendingSeek={};InvalidateRect(h,nullptr,FALSE);return 0;
+ }
  if(m==WM_TIMER&&w==timelineTimer){
   if(pressed!=6&&IsWindowVisible(h)){
    InvalidateRect(h,nullptr,FALSE);
@@ -227,7 +264,7 @@ inline LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  }
  if(m==WM_KEYDOWN&&state.available&&!(l&(1LL<<30))){
   if((w==VK_LEFT||w==VK_RIGHT)&&(GetKeyState(VK_CONTROL)&0x8000)){
-   if(state.seekable)ZoriDeskMedia::seek(position()+(w==VK_LEFT?-10000:10000),state.revision);
+   if(state.seekable&&pressed<0)requestSeek(position()+(w==VK_LEFT?-10000:10000));
    return 0;
   }
   if(w==VK_SPACE||w==VK_RETURN||w==VK_LEFT||w==VK_RIGHT){
@@ -238,6 +275,11 @@ inline LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_CAPTURECHANGED){pressed=-1;InvalidateRect(h,nullptr,FALSE);return 0;}
  if(m==WM_MOUSEMOVE||m==WM_LBUTTONDOWN||m==WM_LBUTTONUP){
   int i=hitTest(GET_X_LPARAM(l)/view.s,GET_Y_LPARAM(l)/view.s);
+  if(i==6||pressed==6){
+   auto b=timelineBox();
+   auto t=PlayerSeek::at(state,(GET_X_LPARAM(l)/view.s-b.left)/width(b));
+   if(t!=hoverTime){hoverTime=t;InvalidateRect(h,nullptr,FALSE);}
+  }
   if(i!=hot){
    hot=i;TRACKMOUSEEVENT track{sizeof track,TME_LEAVE,h,0};TrackMouseEvent(&track);
    InvalidateRect(h,nullptr,FALSE);
@@ -249,15 +291,16 @@ inline LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
    if(n!=lastPercent||(::muted&&n>0))changeVolume(n);
   }
   if(pressed==6&&GetCapture()==h){
-   auto b=timelineBox();
-   scrub=std::llround(state.duration*double(std::clamp((GET_X_LPARAM(l)/view.s-b.left)/width(b),0.f,1.f)));
+   scrub=hoverTime;
    InvalidateRect(h,nullptr,FALSE);
-   if(m==WM_LBUTTONUP)ZoriDeskMedia::seek(scrub,state.revision);
+   if(m==WM_LBUTTONUP)requestSeek(scrub);
   }
   if(m==WM_LBUTTONUP){
    bool click=i>=0&&i==pressed;pressed=-1;
    if(GetCapture()==h)ReleaseCapture();
-   if(click){if(i==3)dismiss();else if(i==4)changeVolume(0,true);else if(i<3)ZoriDeskMedia::action(i-1,state.source);}
+   if(click&&i==9){remaining=!remaining;InvalidateRect(h,nullptr,FALSE);}
+   else if(click&&(i==7||i==8))requestSeek(position()+(i==7?-10000:10000));
+   else if(click){if(i==3)dismiss();else if(i==4)changeVolume(0,true);else if(i<3)ZoriDeskMedia::action(i-1,state.source);}
   }
   return 0;
  }

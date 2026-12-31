@@ -5,12 +5,27 @@ static unsigned notifications=0;
 #define PostMessageW(...) (++notifications)
 #include "../../src/media.cpp"
 #undef PostMessageW
+#include "../../src/playerseek.h"
 int main(){
  using namespace ZoriDeskMedia;
  active=std::make_shared<Worker>(HWND(1),WM_APP);
  State s{};
  s.source=3;s.revision=9;s.duration=60000;s.position=1200;s.measured=500;
  s.available=s.playing=s.seekable=true;s.seekMin=1000;s.seekMax=57000;
+ PlayerSeek::Preview preview;
+ assert(PlayerSeek::at(s,-0.1)==1000&&PlayerSeek::at(s,2.)==57000&&PlayerSeek::at(s,.5)==30000);
+ assert(preview.position(s,600)==1300);
+ assert(preview.set(s,13000,600)==13000);
+ assert(preview.set(s,preview.position(s,700)+10000,700)==23100);
+ preview.reconcile(s,800);assert(preview.position(s,800)==23200);
+ auto paused=s;paused.playing=false;
+ assert(preview.position(paused,1000)==23100&&preview.position(paused,1600)==s.position);
+ auto confirmed=s;confirmed.position=23200;confirmed.measured=800;
+ preview.reconcile(confirmed,800);assert(preview.target<0);
+ assert(preview.set(s,-2000,800)==1000&&preview.set(s,68000,800)==57000);
+ auto changed=s;++changed.source;assert(!preview.valid(changed,801));
+ changed=s;++changed.revision;assert(!preview.valid(changed,801));
+ changed=s;changed.seekable=false;assert(!preview.valid(changed,801));
  active->publish(s);assert(notifications==1);
  s.position+=510;s.measured+=500;active->publish(s);assert(notifications==1);
  s.position+=300;active->publish(s);assert(notifications==2);
