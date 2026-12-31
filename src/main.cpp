@@ -279,6 +279,7 @@ void syncPanels(){
  // Edge reveal and reserve() explicitly repaint an appbar as it reappears.
  for(auto&p:panels)if(!p->hidden||IsWindowVisible(p->hwnd))InvalidateRect(p->hwnd,NULL,FALSE);
 }
+#include "displaydesktop.h"
 void post(int action){PostMessage(control,command,action,0);}
 namespace Resident{void refresh(bool);void schedule();}
 void tick(){desks.refresh();syncPanels();if(opened){refreshWindows();InvalidateRect(ov,NULL,FALSE);}else Resident::schedule();}
@@ -1041,9 +1042,10 @@ LRESULT CALLBACK panelProc(HWND h,UINT m,WPARAM w,LPARAM l){
   POINT pt;GetCursorPos(&pt);
   vector<pair<int,wstring>> opts={{16,editingBars?ZL(L"Закрепить панели",L"Lock panels"):ZL(L"Перемещать виджеты и значки",L"Move widgets and icons")},{15,ZL(L"Календарь и задачи…",L"Calendar and tasks…")},{14,ZL(L"Стиль оболочки…",L"Shell style…")},{13,ZL(L"Оформление панели…",L"Panel appearance…")},{10,prefs.resident?ZL(L"Скрыть нижний док",L"Hide dock"):ZL(L"Показать нижний док",L"Show dock")},{7,ZL(L"Виджеты панели…",L"Panel widgets…")},{8,ZL(L"Темы оформления…",L"Color themes…")},{6,ZL(L"Настройки ZoriDesk…",L"ZoriDesk Settings…")},{0,L""},{1,ZL(L"Обзор окон     Win",L"Window overview     Win")},{2,ZL(L"Приложения",L"Applications")},{0,L""}};
   desks.refresh();for(int i=0;i<desks.count();i++)opts.push_back({100+i,(i==desks.active?L"●   ":L"     ")+wstring(ZL(L"Рабочий стол ",L"Desktop "))+to_wstring(i+1)});
+  opts.push_back({17,ZL(L"Свернуть / вернуть окна здесь",L"Show / restore desktop here")});
   opts.push_back({3,ZL(L"＋  Новый рабочий стол",L"＋  New desktop")});
   opts.push_back({0,L""});opts.push_back({11,ZL(L"Заблокировать экран",L"Lock screen")});opts.push_back({12,ZL(L"Питание…",L"Power…")});opts.push_back({9,ZL(L"Показать панель Windows на 15 с",L"Show Windows taskbar for 15 s")});opts.push_back({4,ZL(L"Параметры Windows",L"Windows Settings")});opts.push_back({5,ZL(L"Вернуть панель Windows и выйти",L"Restore Windows taskbar and exit")});
-  int s=menu(h,opts,pt);if(s==16){editingBars=!editingBars;syncPanels();if(prefWindow)InvalidateRect(prefWindow,nullptr,FALSE);}else if(s==1)post(Show);else if(s==2)post(Grid);else if(s==3)go(desks.count());else if(s>=100)go(s-100);else if(s==4)ShellExecute(nullptr,L"open",L"ms-settings:",NULL,NULL,SW_SHOW);else if(s==5)post(Quit);else if(s==6)post(PreferencesPage);else if(s==7)post(WidgetPage);else if(s==8)post(ThemePage);else if(s==9)peekTaskbar();
+  int s=menu(h,opts,pt);if(s==17)PostMessage(control,DisplayDesktop::msg,reinterpret_cast<WPARAM>(MonitorFromPoint(pt,MONITOR_DEFAULTTONULL)),0);else if(s==16){editingBars=!editingBars;syncPanels();if(prefWindow)InvalidateRect(prefWindow,nullptr,FALSE);}else if(s==1)post(Show);else if(s==2)post(Grid);else if(s==3)go(desks.count());else if(s>=100)go(s-100);else if(s==4)ShellExecute(nullptr,L"open",L"ms-settings:",NULL,NULL,SW_SHOW);else if(s==5)post(Quit);else if(s==6)post(PreferencesPage);else if(s==7)post(WidgetPage);else if(s==8)post(ThemePage);else if(s==9)peekTaskbar();
   else if(s==10){prefs.resident=!prefs.resident;applyPreferences();Resident::refresh(true);}
   else if(s==11)LockWorkStation();
   else if(s==12)post(PowerPage);else if(s==13)post(StylePage);else if(s==14)post(AppearancePage);else if(s==15)post(CalendarPage);
@@ -1068,10 +1070,10 @@ LRESULT CALLBACK panelProc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_CLOSE){post(Quit);return 0;}
  return DefWindowProc(h,m,w,l);
 }
-// A tap triggers Overview. Chords go to Windows unchanged. No characters are stored.
+// A tap triggers Overview. Only configured chords are consumed.
 #include "switcher.h"
 LRESULT CALLBACK keys(int n,WPARAM w,LPARAM l){
- static DWORD tap=0;auto e=(KBDLLHOOKSTRUCT*)l;
+ static DWORD tap=0,winHeld=0;auto e=(KBDLLHOOKSTRUCT*)l;
  if(n>=0&&e->dwExtraInfo!=0x1ABCAA){
   bool up=w==WM_KEYUP||w==WM_SYSKEYUP;
   if(!up)++Switcher::pressEpoch;
@@ -1079,6 +1081,18 @@ LRESULT CALLBACK keys(int n,WPARAM w,LPARAM l){
   static bool cycling=false,tabDown=false,winTab=false,escDown=false;
    if(e->vkCode==VK_ESCAPE&&escDown){if(up)escDown=false;return 1;}
    auto held=[](int vk){return (GetAsyncKeyState(vk)&0x8000)!=0;};
+   static bool desktopDown=false;
+   if(e->vkCode=='D'){
+    if(desktopDown){if(up)desktopDown=false;return 1;}
+    if(!up&&winHeld&&DisplayDesktop::enabled&&held(winHeld)&&
+       !held(VK_CONTROL)&&!held(VK_SHIFT)&&!held(VK_MENU)){
+     POINT pt{};
+     auto screen=GetCursorPos(&pt)?MonitorFromPoint(pt,MONITOR_DEFAULTTONULL):nullptr;
+     if(screen&&PostMessage(control,DisplayDesktop::msg,reinterpret_cast<WPARAM>(screen),0)){
+      tap=winHeld;desktopDown=winTab=true;return 1;
+     }
+    }
+   }
    if(e->vkCode==VK_TAB){
     if(up&&tabDown){tabDown=false;return 1;}
     if(!up&&!held(VK_CONTROL)){
@@ -1108,6 +1122,7 @@ LRESULT CALLBACK keys(int n,WPARAM w,LPARAM l){
     cycling=false;PostMessage(control,Switcher::msg,0,0);
    }
    if(e->vkCode==VK_LWIN||e->vkCode==VK_RWIN){
+   if(!up)winHeld=e->vkCode;else if(winHeld==e->vkCode)winHeld=0;
    if(!up){
     if(!(GetAsyncKeyState(int(e->vkCode))&0x8000)&&!((GetAsyncKeyState(VK_CONTROL)|GetAsyncKeyState(VK_SHIFT)|GetAsyncKeyState(VK_MENU))&0x8000))tap=e->vkCode;
    }else if(tap==e->vkCode){
@@ -1235,6 +1250,12 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   return 0;
  }
  if(m==trayEvent){trayClick(l);return 0;}
+ if(m==DisplayDesktop::msg){
+  Switcher::end(false);cancelResume();
+  if(opened)hide(false);
+  DisplayDesktop::toggle(reinterpret_cast<HMONITOR>(w));
+  return 0;
+ }
  if(m==Switcher::msg){Switcher::step(int(w));return 0;}
  if(m==command){
   if(menuActive&&w!=Quit)return 0;
@@ -1267,7 +1288,7 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_CLOSE||m==WM_ENDSESSION&&w){post(Quit);return 0;}
  if(m==WM_HOTKEY&&(w==3||w==4)){desks.refresh();if(desks.count()>1)go((desks.active+desks.count()+(w==3?-1:1))%desks.count());return 0;}
  if(m==WM_HOTKEY){post(w==1?Quit:Toggle);return 0;}
- if(m==WM_DISPLAYCHANGE||m==explorerStarted){Switcher::end(false);SetTimer(h,7,1100,nullptr);return 0;}
+ if(m==WM_DISPLAYCHANGE||m==explorerStarted){DisplayDesktop::history.groups.clear();Switcher::end(false);SetTimer(h,7,1100,nullptr);return 0;}
  if(m==ready){
   if(loaded)return 0;
   if(menuActive||dragging||motion.duration||GetCapture()==ov){SetTimer(control,10,120,nullptr);return 0;}
@@ -1434,6 +1455,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,LPWSTR arg,int){
   RegisterHotKey(control,4,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_NEXT);
   RegisterHotKey(control,1,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_F12);
   RegisterHotKey(control,2,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_SPACE);
+  DisplayDesktop::enabled.store(prefs.localDesktop);
   Switcher::nativeMode.store(prefs.switchMode==2);
   WinTap::start(inst);
   guardStarted=startGuard();stockBars(false);registerTray();trackFullscreen(true);

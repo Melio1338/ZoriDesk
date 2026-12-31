@@ -1,4 +1,8 @@
-ZoriDesk 19 Beta · Windows 11 x64
+ZoriDesk 20 Beta · Windows 11 x64
+
+Win + D minimizes windows on the display under your pointer. Press again to restore.
+Right-click the bar for Show / restore desktop here. Toggle Win + D in the tray
+icon menu to switch back to the Windows shortcut.
 
 Setup restarts ZoriDesk on upgrade. In Win search, try = (120 + 30) * 15%
 and press Enter to copy the answer. Search by initials such as VSC.

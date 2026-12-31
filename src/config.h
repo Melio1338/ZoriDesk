@@ -14,6 +14,7 @@ struct Preferences {
  int placement[WCount]={0,1,2,3,3,1,0,0,0};
  int order[WCount]={0,WDesks,WApps,WMusic,WClock,WStats,WLang,WTray,WQuick,WPower,WPrefs,WAdd,WCalendar,WTodos,WNotes,WFocus,WStopwatch,WVolume,WBattery,WUTC,WDownloads,WFiles,WCalculator,WCountdown,WCPU,WRAM,WDisk,WNetwork,WDay,WTheme,WFind,WBlue,WAudio,WWifi,WUptime,WLocks};
  int skin=0,powerLook=0,darkChoice=0,lightChoice=2;
+ bool localDesktop=true;
  int dockFinish=0,dockMark=0,dockPreviews=1,switchMode=0;
  int theme=0,icon=48,panel=32,speed=100,dim=46;
  int dockGap=12,dockRadius=26,dockPadding=20;
@@ -159,6 +160,7 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
  p.accentClock=shape(L"AccentClock",p.accentClock,0,1)!=0;
  p.numbers=shape(L"DeskNumbers",p.numbers,0,1)!=0;
  p.timeOnly=field(L"ClockTimeOnly",p.timeOnly,0,1)!=0;
+ if(!slot)p.localDesktop=field(L"LocalDesktop",p.localDesktop,0,1)!=0;
  if(!slot)p.switchMode=field(L"SwitchMode",p.switchMode,0,2);
  p.frameLimit=field(L"FrameLimit",p.frameLimit,0,3);
  p.resident=field(L"DesktopDock",p.resident,0,1)!=0;

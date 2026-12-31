@@ -69,6 +69,9 @@ vector<HWND> closeRequests;
 #define SendInput(...) 3
 #define MonitorFromWindow(h,f) HMONITOR(((ULONG_PTR)(h)%4)+1)
 #define DwmUnregisterThumbnail(...) ((void)0)
+namespace DisplayDesktop {constexpr UINT msg=WM_APP+89;bool enabled=true;}
+#define GetCursorPos(pt) false
+#define MonitorFromPoint(pt,flags) ((HMONITOR)nullptr)
 #include "testparts.h"
 int fire(int vk,bool up=false){
  KBDLLHOOKSTRUCT e{};e.vkCode=vk;
