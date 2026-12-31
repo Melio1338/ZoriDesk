@@ -11,6 +11,7 @@ try{
   $src.Substring($i,$j-$i)
  }
  $setup=Read-Part 'int slot=' 'ULONGLONG leftAt'
+ $setup+=Read-Part 'void cycleIcon(' 'void renderThumbs('
  $reset=Read-Part ' closeHot=closeDown=false;down=hot=-1;' 'LRESULT CALLBACK proc'
  $events=Read-Part ' case WM_MOUSEWHEEL:' ' case WM_PAINT:'
  Set-Content preview.inc ($setup+"void page(){"+$reset+"int eventForTest(UINT msg,LPARAM lp,WPARAM wp=0){HWND h=popup;switch(msg){"+$events+"}return 0;}") -Encoding utf8

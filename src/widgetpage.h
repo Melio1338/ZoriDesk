@@ -11,7 +11,7 @@ inline void editWidget(int choice){
  applyPreferences();redraw();
 }
 inline void widgets(Palette p){
- cv.text(ZL(L"Виджеты",L"Widgets"),rect(26,63,107,28),16,p.fg,true,true);
+ cv.text(ZL(L"Фильтр",L"Filter"),rect(26,63,98,28),14,p.sub,true,true);
  auto search=rect(123,62,276,31);
  cv.fill(search,11,p.card);if(filtering)cv.line(search,11,p.accent,1.5f);
  cv.glyph(L"\uE721",rect(128,62,27,31),14,filtering?p.accent:p.sub);
@@ -39,7 +39,13 @@ inline void widgets(Palette p){
   if(keyboard&&focus==row)cv.line(rect(28,y+2,554,34),10,p.accent,2);
   auto button=[&](int op,Box b){if(add(b,Widget,id*10+op,row))cv.fill(b,8,p.fg,.095f);};
   button(6,rect(31,y+1,221,36));
-  cv.glyph(widgetGlyphs[id],rect(36,y,30,38),17,place?p.fg:p.sub);
+  auto activeInk=accentInk(p.accent)!=accentInk(p.card)?p.accent:p.fg;
+  cv.glyph(widgetGlyphs[id],rect(36,y,30,38),17,place?activeInk:p.sub);
+  if(editingBars&&place){
+   // A miniature panel mirrors the widget's live drop group.
+   cv.fill(rect(39,y+30,24,4),2,p.fg,.16f);
+   cv.fill(rect(39+8.f*(place-1),y+30,8,4),2,activeInk);
+  }
   cv.text(widgetNames[id],rect(71,y,183,38),14,place?p.fg:p.sub,place!=0,true);
   const PCWSTR modes[][3]={
    {ZL(L"Простой",L"Simple"),ZL(L"Контур",L"Outline"),ZL(L"Заливка",L"Fill")},
@@ -60,13 +66,16 @@ inline void widgets(Palette p){
    id==WCalendar||id==WTodos||id==WFocus||id==WStopwatch||id==WVolume||id==WCountdown?6:id==WFind?7:0;
   for(int j=0;j<3;j++){
    Box b=rect(256+j*85.f,y+5,82,29);bool on=prefs.mode[id]==j;
-   if(on)cv.fill(b,10,p.chips);
+   if(on){
+    cv.fill(b,10,place?p.accent:p.chips,place?.15f:1.f);
+    if(place)cv.fill(rect(b.left+30,b.bottom-3,22,2),1,activeInk);
+   }
    button(j+1,b);
    cv.text(modes[group][j],b,12,on?p.fg:p.sub,on);
   }
   button(6,rect(522,y+1,54,36));
   cv.fill(rect(529,y+8,41,23),12,place?p.accent:0x67666a);
-  cv.fill(rect(place?550.f:532.f,y+11,17,17),9,0xffffff);
+  cv.fill(rect(place?550.f:532.f,y+11,17,17),9,place?accentInk(p.accent):0xffffff);
  }
  if(lastOffset())cv.fill(rect(586,thumbY(),6,thumbSize()),3,p.accent,scrolling?1.f:.64f);
 }

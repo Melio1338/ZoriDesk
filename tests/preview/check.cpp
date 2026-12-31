@@ -9,8 +9,19 @@ struct Box{float x,y,w,h;};
 Box rect(float x,float y,float w,float h){return {x,y,w,h};}
 bool inside(Box b,float x,float y){return x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h;}
 struct {float s=1,h=166;}canvas;
-struct Win{int hwnd;};
+struct App{int id=1;};
+struct Win{int hwnd;DWORD pid=1,tid=1;App app;};
 vector<Win> items={{1},{2},{3}};
+vector<App> dock={{1},{2}};
+vector<int> running={1,4};
+int foreground=1,scans=0;
+bool editingBars=false,opened=false,menuActive=false,exiting=false;
+bool sameApp(App a,App b){return a.id==b.id;}
+void refreshWindows(vector<Win>* all){
+ ++scans;*all=items;all->push_back({4,1,1,{2}});
+}
+#define GetForegroundWindow() foreground
+#define IsWindowVisible(h) true
 HWND popup=nullptr;
 bool alive=true;
 int closed=0,activated=0;
@@ -27,6 +38,23 @@ void schedule(){}
 namespace Switcher{void selectWindow(Win v,bool filtered){assert(!filtered);activated=v.hwnd;}}
 #include "preview.inc"
 int main(){
+ for(int i=0;i<3;i++)cycleIcon(0,-30);
+ assert(scans==0&&activated==0);
+ cycleIcon(0,-30);assert(scans==1&&activated==2);
+ cycleIcon(0,-120);assert(scans==1&&activated==3);
+ cycleIcon(0,-120);assert(scans==1&&activated==1);
+ cycleIcon(0,120);assert(scans==1&&activated==3);
+ cycleIcon(0,240);assert(scans==1&&activated==1);
+ activated=0;cycleIcon(1,-120);assert(activated==0);
+ foreground=4;cycleIcon(0,-120);assert(activated==1);
+ editingBars=true;cycleIcon(0,-120);assert(activated==1&&cycle.group.empty());
+ editingBars=false;alive=false;cycleIcon(0,-120);assert(activated==1);
+ alive=true;cycle.reset();
+ assert(cycle.accumulate(0,60,25)==0);
+ assert(cycle.accumulate(1,60,40)==0);
+ assert(cycle.accumulate(1,60,1600)==0);
+ assert(cycle.accumulate(1,60,1620)==-1);
+ cycle.reset();activated=0;
  for(int mode=0;mode<3;++mode){
   for(size_t count:{0,1,2,5}){
    assert(shouldOpen(true,mode,count)==(count>=2));

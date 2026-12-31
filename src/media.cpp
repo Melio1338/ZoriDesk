@@ -2,6 +2,9 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
 #include <atomic>
+#include <algorithm>
+#include <cmath>
+#include <climits>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -32,14 +35,35 @@ struct Worker {
     std::mutex lock;
     State state;
     std::atomic<bool> metadataDirty{true};
+    std::atomic<bool> watching{false};
+    ULONGLONG revision = 0, seekRevision = 0, source = 0;
+    long long requestedPosition = -1;
     std::deque<int> commands;
     Worker(HWND w, UINT m) : window(w), message(m) {}
 
     bool stopped() const noexcept { return WaitForSingleObject(quit.get(), 0) != WAIT_TIMEOUT; }
     void publish(State next) {
         std::lock_guard<std::mutex> guard(lock);
+        // A player can report the same moving clock many times per second.
+        // Only correct meaningful drift. The popup extrapolates in between.
+        auto predicted = state.position;
+        if (state.playing && state.duration && next.measured >= state.measured) {
+            const double elapsed = double(next.measured - state.measured) * state.rate;
+            predicted += static_cast<long long>(std::min(elapsed, double(state.duration - predicted)));
+        }
+        const bool matchingClock = predicted == next.position ||
+            (state.playing && next.playing && next.position > 0 && next.position < next.duration &&
+             predicted < state.duration && std::abs(predicted - next.position) < 200);
         if (!window || (state.available == next.available && state.playing == next.playing &&
-                        state.artist == next.artist && state.title == next.title)) return;
+                        state.artist == next.artist && state.title == next.title &&
+                        state.revision == next.revision && state.duration == next.duration &&
+                        state.source == next.source && state.rate == next.rate &&
+                        state.origin == next.origin && matchingClock &&
+                        state.seekMin == next.seekMin && state.seekMax == next.seekMax &&
+                        state.seekable == next.seekable)) return;
+        // A click can arrive during TryGetMediaPropertiesAsync, after the
+        // session switch was detected but before the UI knows about it.
+        if (state.source != next.source) commands.clear();
         state = std::move(next);
         PostMessageW(window, message, 0, 0);
     }
@@ -64,7 +88,39 @@ struct Worker {
         auto info = session.GetPlaybackInfo();
         if (!info || info.PlaybackStatus() == Status::Closed) return s;
         s.available = true;
+        s.source = source;
         s.playing = info.PlaybackStatus() == Status::Playing;
+        if (watching) try {
+            auto timeline = session.GetTimelineProperties();
+            if (timeline) {
+                auto start = timeline.StartTime().count() / 10000;
+                auto length = timeline.EndTime().count() / 10000 - start;
+                if (length > 0 && length <= 7LL * 86400000) {
+                    s.origin = start;
+                    s.duration = length;
+                    s.measured = GetTickCount64();
+                    auto value = timeline.Position().count() / 10000 - start;
+                    if (s.playing) {
+                        auto rate = info.PlaybackRate();
+                        if (rate && std::isfinite(rate.Value())) s.rate = std::clamp(rate.Value(),0.,32.);
+                        auto age = winrt::clock::now().time_since_epoch().count() / 10000 -
+                                   timeline.LastUpdatedTime().time_since_epoch().count() / 10000;
+                        if (age > 0 && age <= length * 32) value += static_cast<long long>(age * s.rate);
+                    }
+                    s.position = std::clamp<long long>(value, 0, length);
+                    auto controls = info.Controls();
+                    if (controls && controls.IsPlaybackPositionEnabled() && start >= 0) {
+                        auto lo = timeline.MinSeekTime().count() / 10000 - start;
+                        auto hi = timeline.MaxSeekTime().count() / 10000 - start;
+                        // Some providers leave both bounds at zero.
+                        s.seekMin = std::clamp<long long>(lo, 0, length);
+                        s.seekMax = hi > lo ? std::clamp<long long>(hi, 0, length) : length;
+                        s.seekable = s.seekMin < s.seekMax;
+                    }
+                }
+            }
+        } catch (const winrt::hresult_error&) { /* timeline support is optional */ }
+        s.revision = revision;
         // A play/pause or transport-control event need not fetch the title
         // and artist over WinRT again. Consume the flag before starting the
         // request so an event during the asynchronous call is not lost.
@@ -76,6 +132,7 @@ struct Worker {
                 return s;
             }
         }
+        s.revision = ++revision;
         try {
             auto request = session.TryGetMediaPropertiesAsync();
             if (finished(request)) {
@@ -95,7 +152,7 @@ struct Worker {
         if (!finished(request)) return;
         auto manager = request.GetResults();
         if (!manager || stopped()) return;
-        // No timeline subscription and no polling while idle.
+        // Subscribe to timeline changes only while the player is visible.
         auto signal = [weak](const auto&, const auto&) noexcept {
             if (auto self = weak.lock()) SetEvent(self->update.get());
         };
@@ -110,27 +167,48 @@ struct Worker {
         Session selected{nullptr};
         Session::MediaPropertiesChanged_revoker media;
         Session::PlaybackInfoChanged_revoker playback;
+        Session::TimelinePropertiesChanged_revoker timeline;
+        bool observingTimeline = false;
         const HANDLE events[]{quit.get(), update.get()};
         SetEvent(update.get());
         while (WaitForMultipleObjects(2, events, FALSE, INFINITE) == WAIT_OBJECT_0 + 1) {
             std::deque<int> pending;
+            long long target = -1;
             {
                 std::lock_guard<std::mutex> guard(lock);
                 pending.swap(commands);
+                if (requestedPosition >= 0 && seekRevision == state.revision && state.seekable)
+                    target = state.origin + requestedPosition;
+                requestedPosition = -1;
             }
             auto session = manager.GetCurrentSession();
             if (session != selected) {
                 media.revoke();
                 playback.revoke();
+                timeline.revoke(); observingTimeline = false;
                 selected = session;
+                ++source;
                 metadataDirty = true;
                 // Never send a queued click to a newly selected player.
                 pending.clear();
+                target = -1;
                 if (session) {
                     media = session.MediaPropertiesChanged(winrt::auto_revoke, metadata);
                     playback = session.PlaybackInfoChanged(winrt::auto_revoke, signal);
                 }
             }
+            if (session && observingTimeline != watching.load()) {
+                if (observingTimeline) { timeline.revoke(); observingTimeline = false; }
+                else try {
+                    timeline = session.TimelinePropertiesChanged(winrt::auto_revoke, signal);
+                    observingTimeline = true;
+                } catch (const winrt::hresult_error&) {}
+            }
+            if (session && target >= 0 && !metadataDirty && pending.empty() &&
+                target <= LLONG_MAX / 10000) try {
+                auto op = session.TryChangePlaybackPositionAsync(target * 10000);
+                if (finished(op)) (void)op.GetResults();
+            } catch (const winrt::hresult_error&) { /* remote player rejected seek */ }
             if (session) for (int id : pending) {
                 if (stopped()) return;
                 if (id) metadataDirty = true;
@@ -185,11 +263,23 @@ void start(HWND notify, UINT msg) {
         active = std::move(worker);
     } catch (...) { /* widget stays empty if thread creation fails */ }
 }
-void action(int id) {
+void action(int id, ULONGLONG source) {
     if (!active || id < -1 || id > 1) return;
     std::lock_guard<std::mutex> guard(active->lock);
-    if (!active->state.available || active->commands.size() >= 8) return;
+    if (!active->state.available || active->state.source != source || active->commands.size() >= 8) return;
     active->commands.push_back(id);
+    SetEvent(active->update.get());
+}
+void watchTimeline(bool visible) {
+    if (active && active->watching.exchange(visible) != visible) SetEvent(active->update.get());
+}
+void seek(long long position, ULONGLONG revision) {
+    if (!active) return;
+    std::lock_guard<std::mutex> guard(active->lock);
+    const auto& s = active->state;
+    if (!s.seekable || revision != s.revision) return;
+    active->seekRevision = revision;
+    active->requestedPosition = std::clamp(position, s.seekMin, s.seekMax);
     SetEvent(active->update.get());
 }
 }

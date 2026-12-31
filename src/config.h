@@ -102,15 +102,31 @@ inline void defaultsFor(Preferences& p,int idx){
  p.dockFinish=0;p.dockMark=0;p.inset=6;
  p.dockPadding=g.padding;p.tintedDock=g.tint;p.numbers=g.numbers;p.accentClock=g.clock;
 }
-inline bool settingsIO(bool save,int switchTo=-1){
+inline std::wstring profileKey(int slot){return L"Appearance"+std::to_wstring(slot);}
+inline bool hasProfile(int slot){
+ return slot>=1&&slot<=3&&GetPrivateProfileIntW(profileKey(slot).c_str(),L"Version",0,settingsPath.c_str())==1;
+}
+inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
+ if(slot&&(slot<1||slot>3||switchTo!=-1||(!save&&!hasProfile(slot))))return false;
+ Preferences snapshot=prefs;
+ const auto key=profileKey(slot);
+ std::wstring packed;
  bool ok=true;
  std::wstring section=L"Shell";
  auto field=[&](PCWSTR k,int v,int lo,int hi,int step=1){
+  if(slot){
+   if(save){
+    packed+=k;packed+=L'=';packed+=std::to_wstring(v);packed+=L'\0';return v;
+   }
+   int n=int(GetPrivateProfileIntW(key.c_str(),k,-1,settingsPath.c_str()));
+   if(n<lo||n>hi||(n-lo)%step){ok=false;return v;}
+   return n;
+  }
   if(save){if(!WritePrivateProfileStringW(section.c_str(),k,std::to_wstring(v).c_str(),settingsPath.c_str()))ok=false;return v;}
   int n=int(GetPrivateProfileIntW(section.c_str(),k,v,settingsPath.c_str()));
   return n<lo||n>hi||(n-lo)%step?v:n;
  };
- auto& p=prefs;
+ auto& p=slot?snapshot:prefs;
  p.skin=switchTo>=0?switchTo:field(L"ShellDesign",p.skin,0,4);
  if(!save&&(switchTo>=0||p.skin!=0))defaultsFor(p,p.skin);
  auto shape=[&](PCWSTR k,int v,int lo,int hi,int step=1){
@@ -118,7 +134,7 @@ inline bool settingsIO(bool save,int switchTo=-1){
   int n=field(k,v,lo,hi,step);
   section=L"Shell";return n;
  };
- englishUI=field(L"English",englishUI,0,1)!=0;
+ if(!slot)englishUI=field(L"English",englishUI,0,1)!=0;
  p.customTheme=field(L"CustomTheme",p.customTheme,0,1)!=0;
  p.powerLook=field(L"PowerDesign",p.powerLook,0,5);
  p.darkChoice=field(L"DarkChoice",p.darkChoice,0,themeCount-1);p.lightChoice=field(L"LightChoice",p.lightChoice,0,themeCount-1);
@@ -143,10 +159,10 @@ inline bool settingsIO(bool save,int switchTo=-1){
  p.accentClock=shape(L"AccentClock",p.accentClock,0,1)!=0;
  p.numbers=shape(L"DeskNumbers",p.numbers,0,1)!=0;
  p.timeOnly=field(L"ClockTimeOnly",p.timeOnly,0,1)!=0;
- p.switchMode=field(L"SwitchMode",p.switchMode,0,2);
+ if(!slot)p.switchMode=field(L"SwitchMode",p.switchMode,0,2);
  p.frameLimit=field(L"FrameLimit",p.frameLimit,0,3);
  p.resident=field(L"DesktopDock",p.resident,0,1)!=0;
- p.stock=field(L"ShowWindowsTaskbar",p.stock,0,1)!=0;
+ if(!slot)p.stock=field(L"ShowWindowsTaskbar",p.stock,0,1)!=0;
  bool seen[WCount]={},valid=true;
  for(int i=1;i<WCount;i++){
   p.mode[i]=field((L"Mode"+std::to_wstring(i)).c_str(),p.mode[i],0,2);
@@ -154,10 +170,16 @@ inline bool settingsIO(bool save,int switchTo=-1){
   auto& j=p.order[i];j=field((L"Order"+std::to_wstring(i)).c_str(),j,1,WCount-1);
   if(seen[j])valid=false;seen[j]=true;
  }
+ if(slot&&!valid)return false;
  if(!valid)std::copy_n(Preferences{}.order,WCount,p.order);
  if(p.placement[WCPU]||p.placement[WRAM]){if(!p.placement[WStats])p.placement[WStats]=std::max(p.placement[WCPU],p.placement[WRAM]);p.mode[WStats]=1;}
  if(p.placement[WPower]&&!p.placement[WQuick])p.placement[WQuick]=p.placement[WPower];
  p.placement[WPower]=p.placement[WCPU]=p.placement[WRAM]=0;
+ if(slot&&save){
+  packed+=L"Version=1";packed+=L'\0';
+  return WritePrivateProfileSectionW(key.c_str(),packed.c_str(),settingsPath.c_str())!=FALSE;
+ }
+ if(slot&&ok)prefs=snapshot;
  return ok;
 }
 void applyPreferences();

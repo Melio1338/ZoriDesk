@@ -1,4 +1,11 @@
-ZoriDesk 16 Beta · Windows 11 x64
+ZoriDesk 17 Beta · Windows 11 x64
+
+Use the sidebar, Ctrl + 1–7 or Ctrl + (Shift +) Tab in Settings.
+Save three appearance and widget profiles under Shell. All share one theme.css file,
+language, Windows taskbar preference and Alt + Tab mode.
+Scroll over a grouped dock icon to cycle through windows.
+Use Left, Right, Home or End in the Alt + Tab switcher.
+Drag the player timeline or use Ctrl + Left/Right to seek 10 seconds when supported.
 
 Run one copy of ZoriDesk.exe. Open Settings.cmd and click English under Обзор.
 Right-click the top panel for settings. Ctrl + Alt + F12 exits and restores the Windows taskbar.

@@ -12,6 +12,18 @@ int main(){
  assert(settingsIO(false)&&prefs.switchMode==1&&englishUI&&prefs.theme==14&&powerDesign()==4&&prefs.customTheme&&prefs.placement[WUptime]==2);
  assert(!wcscmp(widgetNames[WUptime],L"System uptime"));
  englishUI=false;assert(!wcscmp(widgetNames[WUptime],L"Время работы системы"));
+ assert(!hasProfile(1)&&!settingsIO(false,-1,1)&&!settingsIO(true,-1,4));
+ for(int i=1;i<=3;++i){
+  prefs.skin=i;prefs.theme=i+4;prefs.placement[WNotes]=i;prefs.icon=32+8*i;
+  assert(settingsIO(true,-1,i)&&hasProfile(i));
+ }
+ prefs.stock=true;prefs.switchMode=2;
+ for(int i=1;i<=3;++i){
+  assert(settingsIO(false,-1,i)&&prefs.skin==i&&prefs.theme==i+4&&prefs.icon==32+8*i);
+  assert(prefs.stock&&prefs.switchMode==2&&!englishUI&&prefs.placement[WNotes]==i);
+ }
+ assert(WritePrivateProfileStringW(L"Appearance1",L"Icon",L"999",settingsPath.c_str()));
+ assert(!settingsIO(false,-1,1)&&prefs.skin==3&&prefs.icon==56);
  assert(DeleteFileW(settingsPath.c_str()));
  for(int origin:{-1920,0,1920})for(int w:{354,442,531,708})for(int i=0;i<1920;i++){
   int a=origin+i,x=MenuAnchor::left(a,w,origin,origin+1920,6,true);

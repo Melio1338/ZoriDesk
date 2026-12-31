@@ -50,6 +50,19 @@ int initialSelection(HWND current,HWND root,int dir){
  }
  return advance(origin,int(list.size()),dir);
 }
+// Keep the selected HWND when other windows disappear. If the selection
+// itself closed, keyboard navigation continues at the next surviving card.
+bool pruneClosed(){
+ int before=int(list.size());
+ for(int i=before-1;i>=0;--i)if(!alive(list[i])){
+  release(list[i]);list.erase(list.begin()+i);
+  if(i<pos)--pos;
+ }
+ if(int(list.size())==before)return false;
+ pos=list.empty()?0:min(pos,int(list.size())-1);
+ slots=min(slots,int(list.size()));
+ return true;
+}
 // SW_RESTORE is queued on the target thread. Check progress briefly after
 // Alt is released. Never redirect a later user action to the old selection.
 constexpr UINT_PTR focusTimer=313;
@@ -131,9 +144,10 @@ void selectWindow(Win target,bool fromSwitcher=true){
  focus={move(target),previous,epoch,began,0,false};
  if(!SetTimer(control,focusTimer,45,nullptr))cancelFocus();
 }
-void end(bool commit){
+void end(bool commit,bool exact=false){
  if(!commit)cancelFocus();
  if(!wnd)return;
+ if(commit&&!exact)pruneClosed();
  for(auto& v:list)release(v);
  live=false;wheelRemainder=0;pressedCard=nullptr;
  Win target{};
@@ -181,20 +195,15 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   int i=cardAt(GET_X_LPARAM(l)/c.s,GET_Y_LPARAM(l)/c.s);
   bool same=i>=0&&list[i].hwnd==pressedCard;
   pressedCard=nullptr;
-  if(same){pos=i;end(true);}
+  if(same){pos=i;end(true,true);}
   return 0;
  }
  if(m==WM_TIMER&&h==wnd&&w==1){
   if(!(GetAsyncKeyState(VK_MENU)&0x8000)){end(true);return 0;}
   if(!live){live=true;InvalidateRect(h,nullptr,FALSE);}
-  int before=int(list.size());
-  for(int i=before-1;i>=0;i--)if(!alive(list[i])){
-   release(list[i]);list.erase(list.begin()+i);
-   if(i<pos)--pos;
-  }
-  if(list.empty()){end(false);return 0;}
-  if(int(list.size())!=before){
-   pos=min(pos,int(list.size())-1);slots=min(slots,int(list.size()));InvalidateRect(h,nullptr,FALSE);
+  if(pruneClosed()){
+   if(list.empty()){end(false);return 0;}
+   InvalidateRect(h,nullptr,FALSE);
   }
   return 0;
  }
@@ -222,6 +231,13 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  return DefWindowProc(h,m,w,l);
 }
 void step(int dir){
+ if(dir>=3&&dir<=6){
+  if(wnd&&!list.empty()){
+   pos=dir==3?0:dir==4?int(list.size())-1:advance(pos,int(list.size()),dir==5?-1:1);
+   InvalidateRect(wnd,nullptr,FALSE);
+  }
+  return;
+ }
  if(!dir||dir==2){end(!dir);return;}
  cancelFocus();
  if(menuActive||nativeMode||(dir!=-1&&dir!=1))return;

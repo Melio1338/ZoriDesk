@@ -62,6 +62,7 @@ wstring uptimeLabel(ULONGLONG minutes,bool hoursOnly){
 bool mediaOn=false;
 wstring rateText=L"↓ —    ↑ —",diskText=L"—";
 int cpuUse=-1,ramUse=-1,dayUse=0,diskUse=-1,batteryPercent=-1;
+bool batteryCharging=false;
 struct History {
  static constexpr int capacity=32;
  float data[2][capacity]{};
@@ -86,7 +87,9 @@ struct History {
 wstring transferRate(ULONGLONG bytes,ULONGLONG ms){
  double k=bytes*1000./ms/1024;
  wchar_t b[36];
- if(k>=1024)swprintf_s(b,ZL(L"%.1f МБ/с",L"%.1f MB/s"),k/1024);else swprintf_s(b,ZL(L"%.0f КБ/с",L"%.0f KB/s"),k);
+ if(k>=1024*1024)swprintf_s(b,ZL(L"%.1f ГБ/с",L"%.1f GB/s"),k/(1024*1024));
+ else if(k>=1024)swprintf_s(b,ZL(L"%.1f МБ/с",L"%.1f MB/s"),k/1024);
+ else swprintf_s(b,ZL(L"%.0f КБ/с",L"%.0f KB/s"),k);
  return b;
 }
 bool updateWidgets(){
@@ -105,15 +108,19 @@ bool updateWidgets(){
   SYSTEMTIME dt{};GetLocalTime(&dt);int n=(dt.wHour*60+dt.wMinute)*100/1440;
   if(n!=dayUse){dayUse=n;changed=true;}
  }
- if(prefs.placement[WDisk]&&(!diskTick||tick-diskTick>=60000)){
+ if(!prefs.placement[WDisk])diskTick=0;
+ else if(!diskTick||tick-diskTick>=60000){
   diskTick=tick;wchar_t root[MAX_PATH]{};ULARGE_INTEGER free{},total{};
+  int used=-1;
   if(GetSystemWindowsDirectoryW(root,MAX_PATH)>2){
    root[3]=0;
    if(GetDiskFreeSpaceExW(root,&free,&total,nullptr)&&total.QuadPart){
-    diskUse=clamp(int(100.-100.*free.QuadPart/total.QuadPart),0,100);
+    used=clamp(int(100.-100.*free.QuadPart/total.QuadPart),0,100);
     update(diskText,wstring(root,2)+L" "+to_wstring(free.QuadPart>>30)+ZL(L" ГБ",L" GB"));
    }
   }
+  if(used!=diskUse){diskUse=used;changed=true;}
+  if(used<0)update(diskText,L"—");
  }
  if(!prefs.placement[WNetwork]){if(netTick)netHistory={};netTick=0;}
  else if(!netTick||tick-netTick>=1400){
@@ -136,8 +143,12 @@ bool updateWidgets(){
  }
  if(prefs.placement[WBattery]){
   SYSTEM_POWER_STATUS s{};
-  batteryPercent=GetSystemPowerStatus(&s)&&s.BatteryLifePercent<=100?int(s.BatteryLifePercent):-1;
-  update(batteryText,batteryPercent>=0?to_wstring(batteryPercent)+L"%":ZL(L"Сеть",L"Network"));
+  bool ok=GetSystemPowerStatus(&s)!=FALSE;
+  bool absent=ok&&s.BatteryFlag!=255&&(s.BatteryFlag&128);
+  batteryPercent=ok&&!absent&&s.BatteryLifePercent<=100?int(s.BatteryLifePercent):-1;
+  bool charging=batteryPercent>=0&&s.BatteryFlag!=255&&(s.BatteryFlag&8);
+  if(charging!=batteryCharging){batteryCharging=charging;changed=true;}
+  update(batteryText,batteryPercent>=0?to_wstring(batteryPercent)+L"%":absent?ZL(L"Сеть",L"AC"):L"—");
  }
  if(prefs.placement[WUTC]){
   SYSTEMTIME t;GetSystemTime(&t);wchar_t time[20]{};swprintf_s(time,L"UTC %02d:%02d",t.wHour,t.wMinute);update(utcText,time);
@@ -307,6 +318,23 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
    }
    case WTheme:case WBlue:case WAudio:case WWifi:c.glyph(i==WTheme&&!lightTheme()?L"\uE706":widgetGlyphs[i],b,16,ink);break;
    case WCalendar:case WTodos:case WFocus:case WStopwatch:case WVolume:case WBattery:case WUTC:{
+    if(i==WBattery&&batteryPercent>=0&&mode==0&&len>=62){
+     // Keep the scale and charge state visible even at low brightness.
+     auto tone=batteryCharging?(colors.light?0x157347u:0x6ae5a5u):
+       batteryPercent<=15?(colors.light?0xb32039u:0xff9393u):ink;
+     float x=b.left+5;
+     c.line(rect(x,y-5,19,10),2,tone,1.3f);
+     c.fill(rect(x+20.5f,y-2,2,4),1,tone);
+     if(batteryPercent)c.fill(rect(x+2,y-3,max(1.f,15.f*batteryPercent/100),6),1,tone);
+     if(batteryCharging){
+      auto pen=c.color(tone);
+      c.rt->DrawLine({x+28,y-5},{x+24,y+.5f},pen,1.7f);
+      c.rt->DrawLine({x+24,y},{x+28,y},pen,1.7f);
+      c.rt->DrawLine({x+28,y-.5f},{x+24,y+5},pen,1.7f);
+     }
+     c.text(batteryText,rect(x+29,0,len-35,float(top)),12,tone,true);
+     break;
+    }
     if(i==WBattery&&mode==2&&batteryPercent>=0&&len>=48){
      for(int j=0;j<16;j++){
       float x=b.left+5+(j%8)*(len-10)/8;
@@ -361,7 +389,7 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
      float x=b.left+j*len/2+8,w=len/2-16;int v=j?ramUse:cpuUse;
      c.text(wstring(j?L"RAM ":L"CPU ")+(v<0?L"—":to_wstring(v)+L"%"),rect(x,0,w,top-5.f),12,ink,true);
      c.fill(rect(x,top-6.f,w,3),1,ink,.18f);
-     if(v>0)c.fill(rect(x,top-6.f,w*v/100,3),1,colors.accent);
+     if(v>0)c.fill(rect(x,top-6.f,w*v/100,3),1,v>=90?(colors.light?0xb32039u:0xff9393u):colors.accent);
     }break;
   }
  }

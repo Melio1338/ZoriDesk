@@ -122,6 +122,15 @@ monitor=nullptr;
  disabled=true;popup=HWND(66);refreshWindows(&list);wnd=HWND(40);end(true);
  assert(activated==popup);disabled=false;popup=nullptr;
  activated=nullptr;refreshWindows(&list);wnd=HWND(40);end(false);assert(!activated);
+ for(int scenario=0;scenario<4;scenario++){
+  refreshWindows(&list);list.resize(3,list.front());
+  for(int i=0;i<3;i++)list[i].hwnd=HWND(INT_PTR(20+i));
+  list[1].pid=99;pos=1;slots=3;wnd=HWND(40);activated=nullptr;
+  if(scenario==1){list[0].pid=99;pos=2;}
+  if(scenario==2)visible=false;
+  end(true,scenario==3);
+  assert(activated==(scenario<2?HWND(22):nullptr));visible=true;cancelFocus();
+ }
  list.resize(3);
  list[0].hwnd=HWND(20);list[1].hwnd=HWND(30);list[2].hwnd=HWND(40);
  assert(initialSelection(HWND(30),HWND(20),1)==2);
@@ -158,6 +167,11 @@ monitor=nullptr;
  assert((command==vector<int>{1,-1,0}));command.clear();
  fire(VK_MENU);fire(VK_TAB);fire(VK_TAB,true);assert(fire(VK_ESCAPE)==1);assert(fire(VK_ESCAPE,true)==1);fire(VK_MENU,true);
  assert((command==vector<int>{1,2}));command.clear();
+ fire(VK_MENU);fire(VK_TAB);fire(VK_TAB);
+ for(int vk:{VK_HOME,VK_END,VK_LEFT,VK_RIGHT}){assert(fire(vk)==1);assert(fire(vk,true)==1);}
+ fire(VK_MENU,true);assert(fire(VK_TAB)==1);assert(fire(VK_TAB,true)==1);
+ assert((command==vector<int>{1,1,3,4,5,6,0}));command.clear();
+ assert(!fire(VK_LEFT));fire(VK_LEFT,true);
  nativeMode=true;fire(VK_MENU);assert(!fire(VK_TAB));fire(VK_TAB,true);fire(VK_MENU,true);assert(command.empty());nativeMode=false;
  fire(VK_CONTROL);fire(VK_MENU);assert(!fire(VK_TAB));fire(VK_TAB,true);fire(VK_MENU,true);fire(VK_CONTROL,true);assert(command.empty());
  puts("PASS: title, isolated snapshot, stale handles, delayed restore, focus timeout, new input, modal dialog, owned app, wheel, card hit testing, cancel, wrapping, Win+Tab, Win+E, Alt+Tab, reverse, Ctrl+Alt+Tab, Escape, native menu fallback.");

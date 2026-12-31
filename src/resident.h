@@ -116,6 +116,7 @@ void update(bool scan,bool force){
   bool changed=old.size()!=dock.size()||!equal(old.begin(),old.end(),dock.begin(),[](auto&a,auto&b){return a.id==b.id;});
   if(changed){
    cancelDrag(wnd);
+   DockPreview::cycle.reset();
    DockPreview::dismiss();
    c.clearImages();trimIcons(true);
    resetHover(wnd);
@@ -245,8 +246,23 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   }
   EndPaint(h,&ps);return 0;
  }
+ if(m==WM_MOUSELEAVE||m==WM_CANCELMODE||m==WM_DESTROY||m==WM_SHOWWINDOW||
+    m==WM_LBUTTONDOWN||m==WM_RBUTTONDOWN||m==WM_MBUTTONDOWN){
+  middleSlot=-1;middleId.clear();DockPreview::cycle.reset();
+ }
+ if(m==WM_MOUSEWHEEL){
+  POINT pt{GET_X_LPARAM(l),GET_Y_LPARAM(l)};
+  if(GET_KEYSTATE_WPARAM(w)||dragPin>=0||!ScreenToClient(h,&pt)||c.s<=0||
+     pt.y<0||pt.y>=c.h*c.s||((peek||slide.active())&&pt.y<(1-slide.value)*c.h*c.s)){
+   DockPreview::cycle.reset();return 0;
+  }
+  DockPreview::cycleIcon(at(pt.x/c.s),GET_WHEEL_DELTA_WPARAM(w));
+  return 0;
+ }
  if(m==WM_MOUSEMOVE||m==WM_MOUSELEAVE){
   int i=m==WM_MOUSELEAVE?-1:at(GET_X_LPARAM(l)/c.s);
+  if(middleSlot>=0&&i!=middleSlot){middleSlot=-1;middleId.clear();}
+  if(DockPreview::cycle.index>=0&&i!=DockPreview::cycle.index)DockPreview::cycle.reset();
   if(i!=hover){
    KillTimer(h,DockPreview::delay);
    if(i>=0&&i!=DockPreview::slot){
@@ -257,7 +273,6 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
    TRACKMOUSEEVENT e{sizeof e,TME_LEAVE,h,0};if(i>=0)TrackMouseEvent(&e);InvalidateRect(h,nullptr,FALSE);}
   return 0;
  }
- if(m==WM_MOUSELEAVE||m==WM_CANCELMODE||m==WM_DESTROY||m==WM_SHOWWINDOW){middleSlot=-1;middleId.clear();}
  if(m==WM_MBUTTONDOWN||m==WM_MBUTTONUP){
   int i=at(GET_X_LPARAM(l)/c.s);
   if(m==WM_MBUTTONDOWN){

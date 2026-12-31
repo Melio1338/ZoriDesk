@@ -42,7 +42,7 @@ vector<unique_ptr<Panel>> panels;
 struct Win{HWND hwnd;App app;wstring title;HTHUMBNAIL thumb=nullptr;SIZE size{};Box pos{},start{};
  RECT lastRect{};BYTE lastAlpha=0;int lastVisible=-1;DWORD pid=0,tid=0;
 };
-namespace Switcher{void selectWindow(Win,bool);}
+namespace Switcher{void selectWindow(Win,bool);bool sameWindow(const Win&);}
 vector<Win> wins;
 vector<App> apps,pins,dock;
 vector<HWND> running;
@@ -108,6 +108,9 @@ condition_variable cv;
 struct Request{App app;wstring key;int size;};
 deque<Request> requests;
 set<wstring> pending;
+// The single loader may still be in a Shell call when the view closes.
+// Protected by lockApps, just like pending and the queued requests.
+wstring loadingIcon;
 map<wstring,HICON> icons;
 vector<App> incoming,original;
 atomic<bool> stopping=false;
@@ -120,9 +123,16 @@ void readApps(){
  while(!stopping){
   Request a;
   {unique_lock<mutex> l(lockApps);cv.wait(l,[]{return stopping||!requests.empty();});
-   if(stopping)break;a=move(requests.front());requests.pop_front();}
+   if(stopping)break;a=move(requests.front());requests.pop_front();loadingIcon=a.key;}
   auto icon=a.size?dockIcon(a.app,a.size):appIcon(a.app,48);
-  {lock_guard<mutex> l(lockApps);pending.erase(a.key);icons[a.key]=icon;}
+  bool publish;
+  {lock_guard<mutex> l(lockApps);
+   publish=!loadingIcon.empty()&&!stopping;
+   loadingIcon.clear();
+   if(publish){pending.erase(a.key);icons[a.key]=icon;}}
+  // A re-open may have already queued the same key. Leave its pending
+  // marker intact and never invalidate the desktop for an obsolete reply.
+  if(!publish){if(icon)DestroyIcon(icon);continue;}
   PostMessage(control,iconsDone,0,0);
  }
  CoUninitialize();
@@ -132,15 +142,25 @@ void drawIcon(const App& a,Box b,int size=0,Canvas* dest=&screen){
  // The D2D bitmap already belongs to this target. Repainting the dock or
  // an animation frame should not take the loader lock or reload its HICON.
  auto bitmap=dest->images.find(key);
- if(bitmap!=dest->images.end()&&bitmap->second){
-  dest->rt->DrawBitmap(bitmap->second.Get(),b);return;
+ if(bitmap!=dest->images.end()){
+  // A null entry records a failed WIC conversion for this surface. Don't
+  // start a Shell request on every animation frame for a corrupt icon.
+  if(bitmap->second)dest->rt->DrawBitmap(bitmap->second.Get(),b);
+  else dest->image(nullptr,key,b);
+  return;
  }
  HICON icon=nullptr;
  {lock_guard<mutex> l(lockApps);
  auto it=icons.find(key);
- if(it!=icons.end())icon=it->second;
+ if(it!=icons.end()){
+  icon=it->second;
+  // Unscaled icons are used only by the overview. Transfer ownership to
+  // this draw and keep just the D2D bitmap, not a second USER handle.
+  if(!size&&icon)icons.erase(it);
+ }
  else if(!a.id.empty()&&pending.insert(key).second){if(size)requests.push_front({a,key,size});else requests.push_back({a,key,0});cv.notify_one();}}
  dest->image(icon,key,b);
+ if(!size&&icon)DestroyIcon(icon);
 }
 void trimIcons(bool keepDock=false){
  // Retain only scaled icons that still belong to the dock. Never retain
@@ -152,6 +172,7 @@ void trimIcons(bool keepDock=false){
   return false;
  };
  lock_guard<mutex> l(lockApps);
+ if(!loadingIcon.empty()&&!keep(loadingIcon)){pending.erase(loadingIcon);loadingIcon.clear();}
  unsigned count=0;
  for(auto it=icons.begin();it!=icons.end();){
   if(count<32&&it->second&&keep(it->first)){++count;++it;continue;}
@@ -656,7 +677,12 @@ void click(Hit b){
  switch(b.k){
  case WidgetHit:if(b.i==WDesks)selectDot(DotRow(b.b).index(mx));else if(b.i)showWidget(b.i,ov);else post(WidgetPage);break;
  case Task:activate(wins[b.i].hwnd);break;
- case CloseTask:PostMessage(wins[b.i].hwnd,WM_CLOSE,0,0);SetTimer(control,4,400,nullptr);break;
+ case CloseTask:{
+  if(b.i<0||b.i>=int(wins.size()))break;
+  auto item=wins[b.i];
+  if(desks.here(item.hwnd)&&Switcher::sameWindow(item))PostMessage(item.hwnd,WM_CLOSE,0,0);
+  SetTimer(control,4,400,nullptr);break;
+ }
  case Icon:if(running[b.i]&&!(GetKeyState(VK_CONTROL)&0x8000))activate(running[b.i]);else run(dock[b.i]);break;
  case Folder:Library::open(b.i);break;
  case FolderBack:Library::open(0);break;
@@ -1027,6 +1053,17 @@ LRESULT CALLBACK keys(int n,WPARAM w,LPARAM l){
       }
      }
     }
+    // A held Tab may autorepeat after Alt-up, before its own key-up.
+    if(!up&&tabDown)return 1;
+   }
+   static unsigned navDown=0;
+   int nav=e->vkCode==VK_HOME?3:e->vkCode==VK_END?4:e->vkCode==VK_LEFT?5:e->vkCode==VK_RIGHT?6:0;
+   if(nav){
+    unsigned bit=1u<<nav;
+    if(up&&(navDown&bit)){navDown&=~bit;return 1;}
+    if(!up&&cycling&&!held(VK_CONTROL)&&!held(VK_LWIN)&&!held(VK_RWIN)&&
+       PostMessage(control,Switcher::msg,WPARAM(nav),0)){navDown|=bit;return 1;}
+    if(!up&&(navDown&bit))return 1;
    }
    if(cycling&&e->vkCode==VK_ESCAPE&&!up){escDown=true;cycling=false;PostMessage(control,Switcher::msg,2,0);return 1;}
    if(cycling&&up&&(e->vkCode==VK_LMENU||e->vkCode==VK_RMENU||e->vkCode==VK_MENU)){
@@ -1363,7 +1400,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,LPWSTR arg,int){
  if(Resident::wnd){DestroyWindow(Resident::wnd);Resident::c.release();}
  hide(false);removePanels();stockBars(true);
  {lock_guard<mutex> lock(lockApps);stopping=true;}cv.notify_all();if(loader.joinable())loader.join();
- dismissQuick();if(fly)DestroyWindow(fly);trimIcons();DestroyWindow(ov);DestroyWindow(control);
+ dismissQuick();if(fly)DestroyWindow(fly);trimIcons();screen.release();DestroyWindow(ov);DestroyWindow(control);
  desks=Desktops();formats.clear();fonts.Reset();overviewFactory.Reset();factory.Reset();wic.Reset();CoUninitialize();
  return 0;
 }

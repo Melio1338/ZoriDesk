@@ -103,6 +103,7 @@ struct Canvas {
    if(SUCCEEDED(wic->CreateBitmapFromHICON(ico,&bmp))&&SUCCEEDED(WICConvertBitmapSource(GUID_WICPixelFormat32bppPBGRA,bmp.Get(),&pixels)))rt->CreateBitmapFromWicBitmap(pixels.Get(),nullptr,&v);
   }
   if(v)rt->DrawBitmap(v.Get(),b);
+  else glyph(L"\uECAA",b,int(width(b)*.7));
  }
  void wallpaper(){
   wchar_t path[2048]={};auto local=wallpaperProject();if(!local.empty())wcscpy_s(path,local.c_str());else SystemParametersInfoW(SPI_GETDESKWALLPAPER,2048,path,0);

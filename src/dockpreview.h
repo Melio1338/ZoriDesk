@@ -9,6 +9,35 @@ int slot=-1,hot=-1,offset=0,columns=0,down=-1;
 LONG span=0,padPx=0;
 bool closeHot=false,closeDown=false;
 int wheelDelta=0;
+// Keep icon scrolling separate from paging in the thumbnail popup. A stable
+// snapshot prevents the foreground window jumping to the head after each step.
+struct WheelCycle{
+ int index=-1,remainder=0,selected=-1;
+ ULONGLONG last=0;
+ unsigned generation=0;
+ vector<Win> group;
+ void reset(){
+  index=selected=-1;remainder=0;group.clear();++generation;
+ }
+ int accumulate(int next,int delta,ULONGLONG now){
+  if(next!=index||now-last>1400)reset();
+  index=next;last=now;
+  remainder+=delta;
+  int steps=-remainder/WHEEL_DELTA;
+  remainder%=WHEEL_DELTA;
+  return steps;
+ }
+ int advance(int steps,decltype(Win::hwnd) current){
+  const int count=int(group.size());
+  if(!steps||count<2)return -1;
+  if(selected<0){
+   for(int i=0;i<count;++i)if(group[i].hwnd==current){selected=i;break;}
+   if(selected<0)selected=steps>0?-1:0;
+  }
+  selected=((selected+steps)%count+count)%count;
+  return selected;
+ }
+} cycle;
 bool shouldOpen(bool clicked,int mode,size_t count){
  return count>1?(clicked||mode!=0):count==1&&!clicked&&mode==2;
 }
@@ -39,6 +68,32 @@ void dismiss(){
 bool valid(const Win& v){
  DWORD pid=0;
  return GetWindowThreadProcessId(v.hwnd,&pid)==v.tid&&pid==v.pid&&IsWindowVisible(v.hwnd);
+}
+void cycleIcon(int index,int delta){
+ if(index<0||index>=int(dock.size())||index>=int(running.size())||!running[index]||
+    editingBars||opened||menuActive||exiting||!IsWindowVisible(wnd)){cycle.reset();return;}
+ const int steps=cycle.accumulate(index,delta,GetTickCount64());
+ if(!steps)return;
+ if(cycle.group.empty()||!all_of(cycle.group.begin(),cycle.group.end(),valid)){
+  const auto app=dock[index];
+  const auto generation=++cycle.generation;
+  vector<Win> all;
+  if(popup&&slot==index&&all_of(items.begin(),items.end(),valid))all=items;
+  else refreshWindows(&all);
+  // Shell calls can dispatch more input or change the dock while enumerating.
+  if(cycle.generation!=generation||editingBars||opened||menuActive||exiting||
+     !IsWindowVisible(wnd)||index>=int(dock.size())||dock[index].id!=app.id)return;
+  cycle.group.clear();cycle.selected=-1;
+  for(const auto& v:all)if(valid(v)&&sameApp(v.app,app)){
+   Win entry{};entry.hwnd=v.hwnd;entry.pid=v.pid;entry.tid=v.tid;
+   cycle.group.push_back(move(entry));
+  }
+ }
+ int next=cycle.advance(steps,GetForegroundWindow());
+ if(next<0)return;
+ Win target=cycle.group[next];
+ dismiss();
+ Switcher::selectWindow(move(target),false);
 }
 void renderThumbs(float progress){
  LONG shift=LONG(lround(padPx*(1-progress)));
