@@ -59,6 +59,10 @@ const Entry* lookupLocked(const wstring& id) {
     auto p = pins.find(id);
     return p == pins.end() ? nullptr : &p->second;
 }
+const Entry* identityLocked(const wstring& id) {
+    auto it = imported.find(id);
+    return it == imported.end() ? lookupLocked(id) : &it->second;
+}
 std::vector<App> enumerate(IShellItem* root, bool isPin) {
     std::vector<App> result;
     ComPtr<IEnumShellItems> iter;
@@ -255,13 +259,59 @@ void rememberShortcut(const App& a) {
     if (FAILED(CoCreateInstance(CLSID_ShellLink,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&link))) ||
         FAILED(link.As(&file)) || FAILED(file->Load(a.id.c_str(),STGM_READ))) return;
     wchar_t target[4096]{},args[4096]{};
-    if (link->GetPath(target,ARRAYSIZE(target),nullptr,SLGP_RAWPATH)!=S_OK || !target[0] ||
-        FAILED(link->GetArguments(args,ARRAYSIZE(args))) || wcslen(args)>=ARRAYSIZE(args)-1) return;
+    if (FAILED(link->GetArguments(args,ARRAYSIZE(args))) || wcslen(args)>=ARRAYSIZE(args)-1) return;
     Entry e;
-    e.target=target; e.arguments=args;
+    e.arguments=args;
+    if(link->GetPath(target,ARRAYSIZE(target),nullptr,SLGP_RAWPATH)==S_OK&&target[0]){
+        e.target=target;
+        if(wcschr(target,L'%')){
+            wchar_t expanded[4096]{};
+            DWORD n=ExpandEnvironmentStringsW(target,expanded,ARRAYSIZE(expanded));
+            if(n&&n<=ARRAYSIZE(expanded))e.target=expanded;
+        }
+    }
+    ComPtr<IPropertyStore> store;
+    if(SUCCEEDED(link.As(&store))){
+        PROPVARIANT model{};
+        if(SUCCEEDED(store->GetValue(PKEY_AppUserModel_ID,&model))&&model.vt==VT_LPWSTR&&model.pwszVal)
+            e.model=model.pwszVal;
+        PropVariantClear(&model);
+    }
     std::lock_guard<std::mutex> lock(guard);
+    if(const auto* known=lookupLocked(a.id)){
+        if(e.model.empty())e.model=known->model;
+        if(e.target.empty())e.target=known->target;
+    }
+    if(e.model.empty()&&e.target.empty())return;
     if (imported.size()>=512 && !imported.count(a.id))return;
     imported[a.id]=std::move(e);
+}
+
+// Windows often omits launch switches on an AppsFolder entry. Bind its live
+// windows to the unique pin with that AppUserModelID. Never guess between
+// profiles, or use an exe name/title as the only evidence for this fallback.
+std::wstring dockWindowId(const wstring& id, const std::vector<App>& pinned) {
+    if(id.empty()||pinned.empty())return id;
+    std::lock_guard<std::mutex> lock(guard);
+    const Entry* window=lookupLocked(id);
+    const wstring* model=window?&window->model:nullptr;
+    wstring explicitModel;
+    if(!model&&id.rfind(prefix,0)==0){
+        explicitModel=id.substr(ARRAYSIZE(prefix)-1);
+        model=&explicitModel;
+    }
+    if(!model||model->empty())return id;
+    const App* candidate=nullptr;
+    for(const auto& pin:pinned){
+        if(eq(pin.id,id))return pin.id;
+        const Entry* e=identityLocked(pin.id);
+        if(!e||!eq(e->model,*model))continue;
+        if(window&&!window->target.empty()&&!e->target.empty()&&!eq(e->target,window->target))continue;
+        if(window&&!window->arguments.empty()&&window->arguments!=e->arguments)continue;
+        if(candidate)return id;
+        candidate=&pin;
+    }
+    return candidate?candidate->id:id;
 }
 
 bool sameApp(const App& a, const App& b) {
@@ -269,16 +319,11 @@ bool sameApp(const App& a, const App& b) {
     if (eq(a.id, b.id)) return true;
     if (a.id.rfind(prefix, 0) == 0 && b.id.rfind(prefix, 0) == 0) return false;
     std::lock_guard<std::mutex> lock(guard);
-    const Entry* x = lookupLocked(a.id);
-    const Entry* y = lookupLocked(b.id);
-    const auto ix=imported.find(a.id),iy=imported.find(b.id);
-    if(ix!=imported.end() || iy!=imported.end()){
-        if(ix!=imported.end())x=&ix->second;
-        if(iy!=imported.end())y=&iy->second;
-        if(x && y){if(x->arguments!=y->arguments)return false;}
-        else if((x&&!x->arguments.empty())||(y&&!y->arguments.empty()))return false;
-    }
-    if (x && y && !x->model.empty() && eq(x->model, y->model)) return true;
+    const Entry* x=identityLocked(a.id);
+    const Entry* y=identityLocked(b.id);
+    if(x&&y){if(x->arguments!=y->arguments)return false;}
+    else if((x&&!x->arguments.empty())||(y&&!y->arguments.empty()))return false;
+    if(x&&y&&!x->model.empty()&&!y->model.empty())return eq(x->model,y->model);
     const auto& tx = x ? x->target : a.id;
     return !tx.empty() && eq(tx, y ? y->target : b.id) && uniqueTargetLocked(tx);
 }

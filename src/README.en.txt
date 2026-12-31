@@ -1,10 +1,12 @@
-ZoriDesk 15 Beta · Windows 11 x64
+ZoriDesk 16 Beta · Windows 11 x64
 
 Run one copy of ZoriDesk.exe. Open Settings.cmd and click English under Обзор.
 Right-click the top panel for settings. Ctrl + Alt + F12 exits and restores the Windows taskbar.
 
 Win opens the overview. Tab switches to the app grid. Type to search.
-Use Alt + Tab to switch windows on the monitor under the pointer.
+Alt + Tab switches windows on the display under the pointer by default.
+In Panels, choose that display, all displays or the Windows switcher.
+In Widgets, combine Enabled only with a search to find an active widget.
 Click a grouped dock icon to choose a window. Ctrl + click requests a new window.
 The preview setting under Dock controls hovering only.
 

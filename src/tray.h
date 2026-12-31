@@ -31,6 +31,7 @@ void flushPrefs(){
  if(dirtyPrefs&&!exiting)MessageBox(prefWindow,ZL(L"Не удалось записать настройки в папку ZoriDesk.",L"Could not write settings to the ZoriDesk folder."),L"ZoriDesk",MB_ICONWARNING);
 }
 void applyPreferences(){
+ Switcher::nativeMode.store(prefs.switchMode==2);
  bool sizeChanged=top!=prefs.panel||allocatedMargin!=stripMargin();top=prefs.panel;
  static bool wasStock=false;
  if(prefs.stock!=wasStock||!prefs.stock){stockBars(prefs.stock);wasStock=prefs.stock;}

@@ -297,7 +297,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
    selected.tid=GetWindowThreadProcessId(target,&selected.pid);
    if(DockPreview::show(i)||!selected.tid||!DockPreview::valid(selected))return 0;
    if(GetForegroundWindow()==target&&!IsIconic(target))ShowWindowAsync(target,SW_MINIMIZE);
-   else{if(IsIconic(target))ShowWindowAsync(target,SW_RESTORE);SetForegroundWindow(target);}
+   else Switcher::selectWindow(move(selected),false);
   }else{DockPreview::dismiss();launchApp(a);}
   return 0;
  }

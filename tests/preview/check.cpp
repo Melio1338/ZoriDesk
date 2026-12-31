@@ -24,6 +24,7 @@ void schedule(){}
 #define IsIconic(h) false
 #define ShowWindowAsync(...) ((void)0)
 #define SetForegroundWindow(h) (activated=h)
+namespace Switcher{void selectWindow(Win v,bool filtered){assert(!filtered);activated=v.hwnd;}}
 #include "preview.inc"
 int main(){
  for(int mode=0;mode<3;++mode){

@@ -14,14 +14,14 @@ inline float scale=1,ox=0,oy=0;
 inline int tab=0,focus=0,hover=-1,pressed=-1;
 inline bool keyboard=false,tracking=false;
 inline auto startup=ZoriStartup::State::Off;
-enum Field {Language,CssEdit,CssApply,CssOff,Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,PreviewMode,Reset};
+enum Field {SwitchMode,Language,CssEdit,CssApply,CssOff,Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,EnabledOnly,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,PreviewMode,Reset};
 struct Target {Box r;Field field;int choice,row;};
 inline std::vector<Target> targets;
-inline constexpr Field rows[7][13]={{Pages,Theme,Icon,Shade,Blur,Animation,Speed,Autostart,Language,Reset},{Pages,Height,TimeOnly,Date,Full,Stock,FrameLimit,Reset},{Pages,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Reset},{Pages,Theme,CssEdit,CssApply,CssOff,Reset},
+inline constexpr Field rows[7][14]={{Pages,Theme,Icon,Shade,Blur,Animation,Speed,Autostart,Language,Reset},{Pages,Height,TimeOnly,Date,Full,Stock,FrameLimit,SwitchMode,Reset},{Pages,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,EnabledOnly,Reset},{Pages,Theme,CssEdit,CssApply,CssOff,Reset},
  {Pages,Style,Surface,Margin,Inset,Spacing,Radius,AccentClock,Numbers,Reset},
  {Pages,DockFinish,ShowDock,Icon,DockGap,DockRadius,DockPadding,TintDock,Indicators,DockMark,AppIcon,PreviewMode,Reset},
  {Pages,Skin,PowerLook,PreviewPower,Reset}};
-inline int count(){return tab==0?10:tab==1?8:tab==2?13:tab==3?6:tab==6?5:tab==5?13:10;}
+inline int count(){return tab==0?10:tab==1?9:tab==2?14:tab==3?6:tab==6?5:tab==5?13:10;}
 struct Palette {unsigned bg,card,chips,fg,sub,accent,sky;};
 inline Palette colors(){auto t=palette();return {t.back,t.card,t.chips,t.ink,t.sub,t.accent,t.sky};}
 inline void title(HWND h){
@@ -40,7 +40,8 @@ inline bool* toggle(Field f){
  }
 }
 inline int widgetOffset=0,matchCount=0,widgetIds[WCount]{};
-inline bool filtering=false,scrolling=false;
+inline bool filtering=false,scrolling=false,enabledOnly=false;
+inline int listedCount=0;
 inline int thumbOffset=0;
 inline wstring widgetQuery;
 inline int lastOffset(){return max(0,matchCount-11);}
@@ -48,20 +49,40 @@ inline int widgetRow(int row){
  int n=row-1+widgetOffset;
  return n>=0&&n<matchCount?widgetIds[n]:0;
 }
-inline void filterWidgets(){
- matchCount=0;
+inline void filterWidgets(bool preserveRow=false){
+ matchCount=listedCount=0;
  for(int id=1;id<WCount;id++){
   if(!listed(id))continue;
+  ++listedCount;
+  if(enabledOnly&&!prefs.placement[id])continue;
   PCWSTR alias=id==WUptime?L"uptime":id==WLocks?L"caps num":id==WStats?ZL(L"cpu ram память процессор",L"cpu ram memory processor"):id==WMusic?ZL(L"media музыка плеер",L"media music player"):id==WWifi?ZL(L"wifi вайфай сеть",L"wifi wireless network"):id==WVolume?ZL(L"звук громкость",L"sound volume"):id==WCountdown?ZL(L"timer обратный отсчёт",L"timer countdown"):L"";
   auto matches=[](PCWSTR s){return FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|NORM_IGNORECASE,s,-1,widgetQuery.c_str(),-1,nullptr,nullptr,nullptr,0)>=0;};
   if(widgetQuery.empty()||matches(widgetNames[id])||(*alias&&matches(alias)))widgetIds[matchCount++]=id;
  }
- widgetOffset=0;hover=-1;focus=matchCount?1:0;redraw();
+ // A row can disappear when disabled. Keep its successor at the same
+ // keyboard position, moving back only when the last page gets shorter.
+ int selected=preserveRow?widgetOffset+focus-1:0;
+ widgetOffset=preserveRow?min(widgetOffset,lastOffset()):0;
+ focus=matchCount?clamp(selected,0,matchCount-1)-widgetOffset+1:12;
+ hover=-1;redraw();
 }
 inline float thumbSize(){return matchCount>11?411.f*11/matchCount:411.f;}
 inline float thumbY(){return 105.f+(411.f-thumbSize())*widgetOffset/max(1,lastOffset());}
 inline void editWidget(int choice);
 inline void change(Field f,int n){
+ if(f==SwitchMode){
+  RECT r{};GetWindowRect(prefWindow,&r);
+  POINT pt{r.left+32,r.bottom-212};
+  auto choice=panelMenu(prefWindow,{{1,ZL(L"На мониторе под курсором",L"Display under the pointer")},{2,ZL(L"На всех мониторах",L"All displays")},{3,ZL(L"Системный Alt + Tab",L"Windows Alt + Tab")}},pt,L"Alt + Tab",ZL(L"Какие окна показывать",L"Choose which windows to show"));
+  if(choice>=1&&choice<=3){
+   prefs.switchMode=choice-1;applyPreferences();redraw();
+  }
+  return;
+ }
+ if(f==EnabledOnly){
+  enabledOnly=n<0?!enabledOnly:n!=0;
+  filtering=false;filterWidgets();focus=12;return;
+ }
  if(f==Language){
   englishUI=!englishUI;formats.clear();widgetQuery.clear();filterWidgets();focus=8;
   SetWindowTextW(prefWindow,ZL(L"Настройки ZoriDesk",L"ZoriDesk Settings"));
@@ -119,11 +140,12 @@ inline void change(Field f,int n){
   if(!settingsIO(true)){MessageBoxW(prefWindow,ZL(L"Не удалось сохранить текущий стиль.",L"Could not save current style."),L"ZoriDesk",MB_ICONWARNING);return;}
   settingsIO(false,n);applyPreferences();redraw();return;
  }
- if(f==Pages){filtering=false;scrolling=false;widgetQuery.clear();if(n==2)filterWidgets();tab=n;focus=0;hover=-1;redraw();return;}
+ if(f==Pages){filtering=false;scrolling=false;enabledOnly=false;widgetQuery.clear();if(n==2)filterWidgets();tab=n;focus=0;hover=-1;redraw();return;}
  if(f==Reset){
   RECT rc{};GetWindowRect(prefWindow,&rc);POINT pt{(rc.left+rc.right)/2-170,(rc.top+rc.bottom)/2-65};
   if(panelMenu(prefWindow,{{1,ZL(L"Отмена",L"Cancel")},{2,ZL(L"Сбросить настройки панели и оформления",L"Reset panel and appearance")}},pt,ZL(L"Вернуть исходный вид?",L"Restore defaults?"),ZL(L"Закреплённые приложения сохранятся",L"Your pinned apps will be kept"))!=2)return;
   prefs=Preferences{};
+  if(tab==2){enabledOnly=false;widgetQuery.clear();filterWidgets();}
  }else if(auto flag=toggle(f)){*flag=n<0?!*flag:n!=0;}
  else switch(f){
  case Theme:prefs.theme=n;prefs.customTheme=false;break;
@@ -158,8 +180,8 @@ inline void step(Field f,int d,bool cycle=false){
  if(f==Widget){
   int id=widgetRow(focus);editWidget(id*10+(cycle?6:1+std::clamp(prefs.mode[id]+d,0,2)));  return;
  }
- if(f==Autostart||toggle(f)){change(f,cycle?-1:(d>0));return;}
- if(f==Language||f==CssEdit||f==CssApply||f==CssOff||f==Reset||f==AppIcon||f==PreviewMode){if(cycle)change(f,0);return;}
+ if(f==EnabledOnly||f==Autostart||toggle(f)){change(f,cycle?-1:(d>0));return;}
+ if(f==SwitchMode||f==Language||f==CssEdit||f==CssApply||f==CssOff||f==Reset||f==AppIcon||f==PreviewMode){if(cycle)change(f,0);return;}
  int v=0,lo=0,hi=0,by=1;
  switch(f){
  case Pages:v=tab;hi=6;break;
@@ -323,6 +345,24 @@ inline void paint(HWND h){
   cv.text(label,rect(36,530,305,34),14,p.fg,true,true);
   cv.fill(rect(351,534,47,26),13,on?p.accent:(lightTheme()?0xb4b4b4:0x66646a));
   cv.fill(rect(on?375.f:354.f,537,20,20),10,0xffffff);
+ }else if(tab==1){
+  auto button=rect(24,530,395,34);
+  cv.fill(button,11,p.card);
+  if(add(button,SwitchMode,0,7))cv.fill(button,11,p.fg,.08f);
+  ring(button,7);
+  cv.text(L"Alt + Tab",rect(37,530,84,34),14,p.fg,true,true);
+  const wchar_t* labels[]={ZL(L"Монитор под курсором",L"Display under pointer"),ZL(L"Все мониторы",L"All displays"),L"Windows"};
+  cv.text(labels[prefs.switchMode],rect(119,530,258,34),14,p.sub);
+  cv.glyph(L"\uE70D",rect(380,530,31,34),12,p.fg);
+ }else if(tab==2){
+  Box only=rect(24,530,238,34);
+  cv.fill(only,11,p.card);
+  if(add(only,EnabledOnly,-1,12))cv.fill(only,11,p.fg,.08f);
+  ring(only,12);
+  cv.fill(rect(35,536,40,22),11,enabledOnly?p.accent:0x67666a);
+  cv.fill(rect(enabledOnly?55.f:38.f,539,16,16),8,0xffffff);
+  cv.text(ZL(L"Только включённые",L"Enabled only"),rect(86,530,169,34),14,p.fg,true,true);
+  cv.text(to_wstring(matchCount)+L" / "+to_wstring(listedCount),rect(270,530,83,34),14,p.sub,true);
  }else if(tab==3){
   auto cssButton=[&](float x,float w,Field f,int id,PCWSTR label,bool selected){
    Box b=rect(x,530,w,34);cv.fill(b,10,selected?p.accent:p.card);
@@ -414,9 +454,10 @@ inline LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
   if(tab==2){
    if(wp=='F'&&(GetKeyState(VK_CONTROL)&0x8000)){filtering=true;redraw();return 0;}
    if(wp==VK_ESCAPE&&(filtering||!widgetQuery.empty())){filtering=false;widgetQuery.clear();filterWidgets();return 0;}
-   if(filtering&&wp==VK_RETURN){filtering=false;keyboard=true;focus=matchCount?1:0;redraw();return 0;}
+   if(wp==VK_ESCAPE&&enabledOnly&&pressed<0){change(EnabledOnly,0);return 0;}
+   if(filtering&&wp==VK_RETURN){filtering=false;keyboard=true;focus=matchCount?1:12;redraw();return 0;}
    if(filtering&&wp!=VK_TAB&&wp!=VK_DOWN&&wp!=VK_UP)return 0;
-   if(filtering){filtering=false;focus=matchCount?1:0;keyboard=true;redraw();return 0;}
+   if(filtering){filtering=false;focus=matchCount?1:12;keyboard=true;redraw();return 0;}
    filtering=false;
    if(wp==VK_DOWN&&focus==11&&widgetOffset<lastOffset()){++widgetOffset;redraw();return 0;}
    if(wp==VK_UP&&focus==1&&widgetOffset>0){--widgetOffset;redraw();return 0;}

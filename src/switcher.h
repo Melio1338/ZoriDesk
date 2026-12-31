@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 namespace Switcher{
 constexpr UINT msg=WM_APP+88;
 HWND wnd{};
@@ -13,10 +14,11 @@ bool live=false;
 float originX(){return (c.w-slots*pitch+8)*.5f;}
 void release(Win& v){if(v.thumb){DwmUnregisterThumbnail(v.thumb);v.thumb=nullptr;}}
 bool onScreen(HWND h){return !monitor||MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST)==monitor;}
-bool alive(const Win& item){
+bool sameWindow(const Win& item){
  DWORD pid=0;
- return IsWindowVisible(item.hwnd)&&onScreen(item.hwnd)&&GetWindowThreadProcessId(item.hwnd,&pid)==item.tid&&pid==item.pid;
+ return IsWindowVisible(item.hwnd)&&GetWindowThreadProcessId(item.hwnd,&pid)==item.tid&&pid==item.pid;
 }
+bool alive(const Win& item){return sameWindow(item)&&onScreen(item.hwnd);}
 int advance(int origin,int count,int dir){
  if(count<=0)return -1;
  int next=(origin+dir)%count;
@@ -51,12 +53,17 @@ int initialSelection(HWND current,HWND root,int dir){
 // SW_RESTORE is queued on the target thread. Check progress briefly after
 // Alt is released. Never redirect a later user action to the old selection.
 constexpr UINT_PTR focusTimer=313;
+// The hook only counts presses. Key releases from the current Alt+Tab chord
+// and ordinary mouse movement must not cancel asynchronous restoration.
+std::atomic<unsigned> pressEpoch{0};
+std::atomic<bool> nativeMode{false};
 struct PendingFocus{
  Win item{};
  HWND previous{};
- DWORD input{};
- ULONGLONG deadline{};
+ unsigned epoch{};
+ ULONGLONG began{};
  int attempts{};
+ bool restoreRetried{};
 } focus;
 void cancelFocus(){
  if(!focus.item.hwnd)return;
@@ -68,37 +75,61 @@ HWND destination(HWND owner){
  HWND dialog=GetLastActivePopup(owner);
  return dialog!=owner&&IsWindowVisible(dialog)&&IsWindowEnabled(dialog)?dialog:nullptr;
 }
+bool mousePressed(){
+ for(int k:{VK_LBUTTON,VK_RBUTTON,VK_MBUTTON,VK_XBUTTON1,VK_XBUTTON2})
+  if(GetAsyncKeyState(k)&0x8000)return true;
+ return false;
+}
 void verifyFocus(){
- auto& item=focus.item;
- if(!item.hwnd)return;
- LASTINPUTINFO input{sizeof input};
- HWND current=GetForegroundWindow();
- if(wnd||opened||menuActive||GetTickCount64()>=focus.deadline||
-    !GetLastInputInfo(&input)||input.dwTime!=focus.input||
-    !alive(item)||!desks.here(item.hwnd)){cancelFocus();return;}
- auto dest=destination(item.hwnd);
- if(!dest||(current&&current!=focus.previous&&current!=item.hwnd&&current!=dest)){
+ // Desktop COM calls can dispatch messages. Take a snapshot first and do
+ // not use it if another selection replaced the pending one.
+ const auto owner=focus.item.hwnd;
+ if(!owner)return;
+ const auto epoch=focus.epoch;
+ const auto began=focus.began;
+ const bool here=desks.here(owner);
+ if(focus.item.hwnd!=owner||epoch!=focus.epoch||began!=focus.began)return;
+ auto age=GetTickCount64()-began;
+ if(!here||wnd||opened||menuActive||age>=720||epoch!=pressEpoch.load()||
+    mousePressed()||!sameWindow(focus.item)){cancelFocus();return;}
+ // A restored window can move to another monitor. Identity is now more
+ // important than its transient rectangle.
+ auto current=GetForegroundWindow();
+ auto dest=destination(owner);
+ if(current&&current!=focus.previous&&current!=owner&&current!=dest){
   cancelFocus();return;
  }
- if(IsIconic(item.hwnd)||IsIconic(dest))return;
+ auto minimized=IsIconic(owner)?owner:(dest&&IsIconic(dest)?dest:nullptr);
+ if(minimized){
+  if(!focus.restoreRetried&&age>=175){
+   focus.restoreRetried=true;
+   ShowWindowAsync(minimized,SW_RESTORE);
+  }
+  return;
+ }
+ if(!dest)return; // disabled owner, dialog still being created
  if(current==dest){cancelFocus();return;}
+ if(++focus.attempts>=3)cancelFocus();
  SetForegroundWindow(dest);
- if(++focus.attempts>=2||GetForegroundWindow()==dest)cancelFocus();
+ if(focus.item.hwnd==owner&&GetForegroundWindow()==dest)cancelFocus();
 }
-void selectWindow(Win target){
+void selectWindow(Win target,bool fromSwitcher=true){
  cancelFocus();
- if(!target.hwnd||!alive(target)||!desks.here(target.hwnd))return;
+ unsigned epoch=pressEpoch.load();
+ if(!target.hwnd||!(fromSwitcher?alive(target):sameWindow(target))||!desks.here(target.hwnd)||
+    !sameWindow(target)||epoch!=pressEpoch.load()||wnd||opened||menuActive)return;
  HWND owner=target.hwnd,previous=GetForegroundWindow();
+ auto began=GetTickCount64();
  if(IsIconic(owner))ShowWindowAsync(owner,SW_RESTORE);
  auto dest=destination(owner);
- if(!dest)return;
- if(dest!=owner&&IsIconic(dest))ShowWindowAsync(dest,SW_RESTORE);
- SetForegroundWindow(dest);
- if(GetForegroundWindow()==dest&&!IsIconic(dest)&&!IsIconic(owner))return;
- LASTINPUTINFO input{sizeof input};
- if(!GetLastInputInfo(&input))return;
- focus={move(target),previous,input.dwTime,GetTickCount64()+320,0};
- if(!SetTimer(control,focusTimer,55,nullptr))cancelFocus();
+ if(dest){
+  if(dest!=owner&&IsIconic(dest))ShowWindowAsync(dest,SW_RESTORE);
+  SetForegroundWindow(dest);
+  if(GetForegroundWindow()==dest&&!IsIconic(dest)&&!IsIconic(owner))return;
+ }
+ if(epoch!=pressEpoch.load()||focus.item.hwnd)return;
+ focus={move(target),previous,epoch,began,0,false};
+ if(!SetTimer(control,focusTimer,45,nullptr))cancelFocus();
 }
 void end(bool commit){
  if(!commit)cancelFocus();
@@ -193,7 +224,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
 void step(int dir){
  if(!dir||dir==2){end(!dir);return;}
  cancelFocus();
- if(menuActive||(dir!=-1&&dir!=1))return;
+ if(menuActive||nativeMode||(dir!=-1&&dir!=1))return;
  if(!wnd){
   auto current=opened?previous:GetForegroundWindow();
   if(opened)hide(false);
@@ -201,7 +232,11 @@ void step(int dir){
   POINT pt{};
   monitor=GetCursorPos(&pt)?MonitorFromPoint(pt,MONITOR_DEFAULTTONEAREST):MonitorFromWindow(current,MONITOR_DEFAULTTOPRIMARY);
   MONITORINFO mi{sizeof mi};if(!GetMonitorInfo(monitor,&mi))return;
-  desks.refresh();refreshWindows(&list,monitor);
+  if(prefs.switchMode==1)monitor=nullptr;
+  std::vector<Win> snapshot;
+  desks.refresh();refreshWindows(&snapshot,monitor);
+  if(wnd||menuActive||opened)return;
+  list=move(snapshot);
   if(list.empty())return;
   for(auto& v:list){
    auto& a=v.app;

@@ -135,7 +135,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
   dismiss();
   if(!valid(v))return 0;
   if(close){PostMessageW(v.hwnd,WM_CLOSE,0,0);schedule();}
-  else{if(IsIconic(v.hwnd))ShowWindowAsync(v.hwnd,SW_RESTORE);SetForegroundWindow(v.hwnd);}
+  else Switcher::selectWindow(move(v),false);
   return 0;
  }
  case WM_PAINT:{

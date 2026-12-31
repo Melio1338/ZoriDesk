@@ -7,6 +7,7 @@ inline void editWidget(int choice){
  if(op==6)g=g?0:Preferences{}.placement[id]?Preferences{}.placement[id]:3;
  else if(op>=1&&op<=3)prefs.mode[id]=op-1;
  else return;
+ if(op==6&&enabledOnly)filterWidgets(true);
  applyPreferences();redraw();
 }
 inline void widgets(Palette p){
@@ -23,7 +24,15 @@ inline void widgets(Palette p){
  cv.glyph(editingBars?L"\uE785":L"\uE72E",rect(413,62,30,31),14,ink);
  cv.text(editingBars?ZL(L"Закрепить панели",L"Lock panels"):ZL(L"Разблокировать",L"Unlock"),rect(442,62,142,31),13,ink,true);
  cv.fill(rect(24,99,572,424),15,p.card);
- if(!matchCount)cv.text(ZL(L"Виджеты не найдены",L"No widgets found"),rect(40,290,540,32),16,p.sub,true);
+ if(!matchCount){
+  auto message=enabledOnly?ZL(L"Нет подходящих включённых виджетов",L"No matching enabled widgets"):ZL(L"Виджеты не найдены",L"No widgets found");
+  cv.text(message,rect(40,enabledOnly?268.f:290.f,540,32),16,p.sub,true);
+  if(enabledOnly){
+   auto all=rect(206,312,208,34);
+   cv.fill(all,11,p.chips);if(add(all,EnabledOnly,0,12))cv.fill(all,11,p.fg,.09f);
+   cv.text(ZL(L"Снять фильтр",L"Clear filter"),all,14,p.fg,true);
+  }
+ }
  for(int row=1;row<=11&&row+widgetOffset<=matchCount;row++){
   int id=widgetRow(row),place=prefs.placement[id];float y=99+(row-1)*38.5f;
   if(row>1)cv.fill(rect(42,y,534,1),0,p.fg,.08f);

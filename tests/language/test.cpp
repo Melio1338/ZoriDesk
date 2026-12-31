@@ -6,9 +6,10 @@ int main(){
  wchar_t temp[MAX_PATH]{},suffix[40]{}; GUID id{};
  assert(GetTempPathW(MAX_PATH,temp)&&SUCCEEDED(CoCreateGuid(&id))&&StringFromGUID2(id,suffix,40));
  settingsPath=std::wstring(temp)+suffix+L".ini";
- englishUI=true;prefs.theme=14;prefs.powerLook=5;prefs.customTheme=true;prefs.placement[WUptime]=2;
+ englishUI=true;prefs.switchMode=1;prefs.theme=14;prefs.powerLook=5;prefs.customTheme=true;prefs.placement[WUptime]=2;
  assert(settingsIO(true));englishUI=false;prefs={};
- assert(settingsIO(false)&&englishUI&&prefs.theme==14&&powerDesign()==4&&prefs.customTheme&&prefs.placement[WUptime]==2);
+ prefs.switchMode=0;
+ assert(settingsIO(false)&&prefs.switchMode==1&&englishUI&&prefs.theme==14&&powerDesign()==4&&prefs.customTheme&&prefs.placement[WUptime]==2);
  assert(!wcscmp(widgetNames[WUptime],L"System uptime"));
  englishUI=false;assert(!wcscmp(widgetNames[WUptime],L"Время работы системы"));
  assert(DeleteFileW(settingsPath.c_str()));

@@ -11,6 +11,8 @@ std::vector<App> initialPins();
 HICON appIcon(const App&, int size); // caller owns the icon (DestroyIcon)
 bool launchApp(const App&);
 std::wstring windowAppId(HWND);
+// Match a live window to a pin without weakening shortcut-to-shortcut equality.
+std::wstring dockWindowId(const std::wstring& id, const std::vector<App>& pinned);
 bool sameApp(const App&, const App&);
 HICON dockIcon(const App& app, int pixels); // caller owns the icon
 void rememberShortcut(const App&); // records shortcut metadata only, no resolution or launch

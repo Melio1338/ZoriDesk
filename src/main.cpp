@@ -42,6 +42,7 @@ vector<unique_ptr<Panel>> panels;
 struct Win{HWND hwnd;App app;wstring title;HTHUMBNAIL thumb=nullptr;SIZE size{};Box pos{},start{};
  RECT lastRect{};BYTE lastAlpha=0;int lastVisible=-1;DWORD pid=0,tid=0;
 };
+namespace Switcher{void selectWindow(Win,bool);}
 vector<Win> wins;
 vector<App> apps,pins,dock;
 vector<HWND> running;
@@ -162,7 +163,7 @@ void trimIcons(bool keepDock=false){
   pending.erase(it->key);it=requests.erase(it);
  }
 }
-void loadPins(){
+void readPins(){
  pins=original;
  ifstream f(pinpath,ios::binary);
  if(!f)return;vector<App> saved;
@@ -171,6 +172,18 @@ void loadPins(){
   if(!n[0]||!n[1]||n[0]>4096||n[1]>8192||saved.size()>=100)return;
   App a;a.name.resize(n[0]);a.id.resize(n[1]);f.read((char*)a.name.data(),n[0]*2);f.read((char*)a.id.data(),n[1]*2);if(!f)return;saved.push_back(a);
  }
+}
+void loadPins(){
+ readPins();
+ // Preserve the first pin and its slot. A load never rewrites pins.dat.
+ vector<App> unique;
+ unique.reserve(pins.size());
+ for(const auto& pin:pins)rememberShortcut(pin);
+ for(auto& pin:pins){
+  if(none_of(unique.begin(),unique.end(),[&](const auto& a){return sameApp(a,pin);}))
+   unique.push_back(move(pin));
+ }
+ pins=move(unique);
 }
 void tip(wstring t){notice=move(t);SetTimer(control,8,2100,NULL);if(opened)InvalidateRect(ov,nullptr,FALSE);}
 bool savePins(){
@@ -200,11 +213,13 @@ wstring cachedId(HWND h,DWORD pid,DWORD tid){
  if(!loaded)return windowAppId(h);
  auto it=idCache.find(h);auto now=GetTickCount64();
  if(it!=idCache.end()&&it->second.pid==pid&&it->second.tid==tid&&now<it->second.until)
-  return it->second.id;
+  return dockWindowId(it->second.id,pins);
  auto id=windowAppId(h);
  if(idCache.size()>=256)idCache.clear();
+ // Cache the raw identity. Changing a pin must immediately rebind existing
+ // windows, including preview snapshots created before the cache expires.
  idCache[h]={pid,tid,now+(id.empty()?3000:90000),id};
- return id;
+ return dockWindowId(id,pins);
 }
 // Alt+Tab requests a title-bearing snapshot independent of the live dock
 // and overview. It must not mutate either one or allocate DWM thumbnails.
@@ -268,9 +283,10 @@ void closeOverview(){
 void finishClose(){
  HWND target=motion.focusAfterClose;
  if(!target||!IsWindow(target)||!desks.here(target)){hide();return;}
+ Win selected{};selected.hwnd=target;
+ selected.tid=GetWindowThreadProcessId(target,&selected.pid);
  hide(false);
- if(IsIconic(target))ShowWindowAsync(target,SW_RESTORE);
- SetForegroundWindow(target);
+ if(selected.tid)Switcher::selectWindow(move(selected),false);
 }
 void activate(HWND h){
  if(!IsWindow(h))return;
@@ -994,6 +1010,7 @@ LRESULT CALLBACK keys(int n,WPARAM w,LPARAM l){
  static DWORD tap=0;auto e=(KBDLLHOOKSTRUCT*)l;
  if(n>=0&&e->dwExtraInfo!=0x1ABCAA){
   bool up=w==WM_KEYUP||w==WM_SYSKEYUP;
+  if(!up)++Switcher::pressEpoch;
   if(up&&(e->vkCode==VK_CAPITAL||e->vkCode==VK_NUMLOCK))SetTimer(control,74,100,nullptr);
   static bool cycling=false,tabDown=false,winTab=false,escDown=false;
    if(e->vkCode==VK_ESCAPE&&escDown){if(up)escDown=false;return 1;}
@@ -1004,7 +1021,7 @@ LRESULT CALLBACK keys(int n,WPARAM w,LPARAM l){
      if(tap&&!menuActive&&(held(VK_LWIN)||held(VK_RWIN))){
       if(!winTab)post(Toggle);winTab=tabDown=true;return 1;
      }
-     if(!menuActive&&held(VK_MENU)&&!held(VK_LWIN)&&!held(VK_RWIN)){
+     if(!menuActive&&!Switcher::nativeMode&&(held(VK_MENU)||(e->flags&LLKHF_ALTDOWN))&&!held(VK_LWIN)&&!held(VK_RWIN)){
       if(PostMessage(control,Switcher::msg,held(VK_SHIFT)?WPARAM(-1):1,0)){
        cycling=tabDown=true;return 1;
       }
@@ -1169,7 +1186,7 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   if(menuActive||dragging||motion.duration||GetCapture()==ov){SetTimer(control,10,120,nullptr);return 0;}
 
   {lock_guard<mutex> l(lockApps);apps=move(incoming);}
-  loaded=true;loadPins();for(const auto& a:pins)rememberShortcut(a);
+  loaded=true;loadPins();
   searchNames.clear();
   if(!query.empty()){
    auto saved=move(query);query.clear();filter();query=move(saved);
@@ -1320,6 +1337,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,LPWSTR arg,int){
   RegisterHotKey(control,4,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_NEXT);
   RegisterHotKey(control,1,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_F12);
   RegisterHotKey(control,2,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_SPACE);
+  Switcher::nativeMode.store(prefs.switchMode==2);
   WinTap::start(inst);
   guardStarted=startGuard();stockBars(false);registerTray();trackFullscreen(true);
  }
