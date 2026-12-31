@@ -2,13 +2,13 @@
 
 <p align="center">
   <strong>Верхняя панель, док и обзор рабочих столов для Windows 11</strong><br>
-  C++17 · Win32 · Direct2D · Beta 15 в разработке<br>
+  C++17 · Win32 · Direct2D · Beta 15<br>
   <sub>Melio1338 · при участии OpenAI Codex</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.13.1-beta/ZoriDesk-13.1-Portable.zip"><strong>Скачать Beta 13.1 · Portable ZIP</strong></a> ·
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.13.1-beta/ZoriDesk-13.1-Portable.exe">Только EXE</a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.15.0-beta/ZoriDesk-15-Portable.zip"><strong>Скачать Beta 15 · Portable ZIP</strong></a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.15.0-beta/ZoriDesk-15-Portable.exe">Только EXE</a> ·
   <a href="https://github.com/Melio1338/ZoriDesk/releases">Все версии</a> ·
   <a href="src/README.txt">Руководство</a>
 </p>
@@ -52,7 +52,7 @@
 
 *Изображения получены с помощью отрисовки ZoriDesk. Приложения, значки и показатели в примерах демонстрационные.*
 
-## В разработке · Beta 15
+## [Beta 15](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.15.0-beta)
 
 [English guide](src/README.en.txt) · **Настройки → Обзор → English**
 
@@ -61,7 +61,7 @@
 - Выберите «Цвета → theme.css», сохраните файл и нажмите «Применить CSS». [Примеры тем](src/themes) используют один блок `:root` с переменными цветов. Файл темы можно передать отдельно от профиля.
 - Панель CPU/RAM теперь открывается под центром виджета.
 
-## Beta 14
+## [Beta 14](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.14.0-beta)
 
 - Поиск принимает части названия в любом порядке и проверяет другую раскладку, если прямых совпадений нет. Например, введите `еудупкфь`, чтобы найти Telegram. Нажмите **Ctrl + L**, чтобы заменить запрос.
 - В **Настройки → Док → Превью** выберите миниатюры для всех программ, только для групп окон или отключите их. Крестик запрашивает обычное закрытие выбранного окна.
