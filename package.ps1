@@ -1,6 +1,6 @@
 # Run from PowerShell 7 in a clean checkout. Never package a working profile.
 [CmdletBinding()]
-param([string]$Destination)
+param([string]$Destination,[switch]$TestInstaller)
 $ErrorActionPreference='Stop'
 $src=Join-Path $PSScriptRoot 'src'
 if(!$Destination){$Destination=Join-Path $PSScriptRoot ('dist/'+(Get-Date -Format 'yyyyMMdd-HHmmss'))}
@@ -8,7 +8,10 @@ if(Test-Path -LiteralPath $Destination){throw 'Choose a new output folder. Exist
 & "$src/build.cmd" portable
 if($LASTEXITCODE){throw 'Compilation failed'}
 $dist=New-Item -ItemType Directory -Path $Destination
-$bundle=Join-Path $dist.FullName 'ZoriDesk-18-Portable'
+$v=(Get-Item "$src/portable/ZoriDesk.exe").VersionInfo
+$number=if($v.FileBuildPart){"$($v.FileMinorPart).$($v.FileBuildPart)"}else{"$($v.FileMinorPart)"}
+if($v.FileMajorPart){$number=$v.ProductVersion}
+$bundle=Join-Path $dist.FullName "ZoriDesk-$number-Portable"
 New-Item -ItemType Directory -Path $bundle|Out-Null
 Copy-Item -LiteralPath "$src/portable/ZoriDesk.exe","$src/README.txt","$src/README.en.txt","$src/Adwaita.txt","$src/VDA-LICENSE.txt" -Destination $bundle
 Copy-Item -LiteralPath "$src/themes","$src/licenses" -Recurse -Destination $bundle
@@ -26,3 +29,4 @@ try{
  if(!($entries.FullName -match '[/\\]ZoriDesk\.exe$')){throw 'Missing executable'}
 }finally{$zip.Dispose()}
 Get-FileHash -LiteralPath "$bundle.zip","$bundle.exe"|Select-Object Hash,Path
+& "$PSScriptRoot/installer/build.ps1" -Destination $dist.FullName -Test:$TestInstaller
