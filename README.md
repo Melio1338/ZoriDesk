@@ -2,13 +2,13 @@
 
 <p align="center">
   <strong>Верхняя панель, док и обзор рабочих столов для Windows 11</strong><br>
-  C++17 · Win32 · Direct2D · Beta 18 в разработке<br>
+  C++17 · Win32 · Direct2D · Beta 18<br>
   <sub>Melio1338 · при участии OpenAI Codex</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.15.0-beta/ZoriDesk-15-Portable.zip"><strong>Скачать Beta 15 · Portable ZIP</strong></a> ·
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.15.0-beta/ZoriDesk-15-Portable.exe">Только EXE</a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.18.0-beta/ZoriDesk-18-Portable.zip"><strong>Скачать Beta 18 · Portable ZIP</strong></a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.18.0-beta/ZoriDesk-18-Portable.exe">Только EXE</a> ·
   <a href="https://github.com/Melio1338/ZoriDesk/releases">Все версии</a> ·
   <a href="src/README.txt">Руководство</a>
 </p>
@@ -52,13 +52,13 @@
 
 *Изображения получены с помощью отрисовки ZoriDesk. Приложения, значки и показатели в примерах демонстрационные.*
 
-## Beta 18 в разработке
+## [Beta 18](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.18.0-beta)
 
 В плеере можно навести курсор на шкалу, чтобы узнать время в выбранной точке. Кнопки −10 и +10 сдвигают позицию на десять секунд, если источник поддерживает перемотку. Нажмите на длительность справа, чтобы посмотреть оставшееся время.
 
 ![Плеер с подсказкой времени](docs/images/player-18.png)
 
-## Beta 17
+## [Beta 17](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.17.0-beta)
 
 - Переходите между разделами настроек через боковое меню, Ctrl + 1…7 или Ctrl + Tab. В разделе «Оболочка» можно сохранить три профиля оформления и виджетов.
 - Прокрутите колесо над значком приложения в доке, чтобы переключаться между его окнами.
@@ -68,7 +68,7 @@
 
 ![Настройки виджетов с боковым меню](docs/images/widgets-17.png)
 
-## Beta 16
+## [Beta 16](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.16.0-beta)
 
 - Alt + Tab повторяет попытку активации, если окно медленно восстанавливается. Новое нажатие клавиши отменяет ожидание.
 - В разделе «Панели» можно выбрать монитор под курсором, все мониторы или системный переключатель Windows.
