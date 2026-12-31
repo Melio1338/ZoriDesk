@@ -8,6 +8,9 @@ vector<Win> list;
 int pos=0,slots=1;
 int wheelRemainder=0;
 HWND pressedCard{};
+HWND hotClose{};
+bool pressedClose=false,closeOnly=false;
+ULONGLONG blockClickUntil=0;
 HMONITOR monitor{};
 float pitch=238;
 bool live=false;
@@ -30,6 +33,45 @@ int cardAt(float x,float y){
  if(pitch<=8||x<0||x>=slots*pitch||fmodf(x,pitch)>=pitch-8||y<0||y>=182)return -1;
  int index=firstSlot()+int(x/pitch);
  return index<int(list.size())?index:-1;
+}
+// Keep the button below the DWM preview, which is composited above Direct2D.
+constexpr float closeY=166,closeRadius=14;
+float closeX(float left){return left+pitch-34;}
+bool onClose(int index,float x,float y){
+ if(index<0||pitch<120)return false;
+ float dx=x-closeX(originX()+(index-firstSlot())*pitch),dy=y-closeY;
+ return dx*dx+dy*dy<=closeRadius*closeRadius;
+}
+void cancelPress(){pressedCard=nullptr;pressedClose=false;}
+void startClick(float x,float y){
+ cancelPress();
+ int i=cardAt(x,y);
+ if(i<0||GetTickCount64()<blockClickUntil)return;
+ pressedCard=list[i].hwnd;
+ pressedClose=onClose(i,x,y);
+}
+// Return an index only for a regular activation. Never turn a failed close
+// into a selection, or allow a second click to close the next card.
+int finishClick(float x,float y){
+ int i=cardAt(x,y);
+ bool close=pressedClose;
+ bool same=i>=0&&pressedCard&&pressedCard==list[i].hwnd&&close==onClose(i,x,y);
+ cancelPress();
+ if(!same)return -1;
+ if(!close)return i;
+ auto target=list[i];auto panel=wnd;
+ if(!panel||!target.pid||!target.tid||!alive(target)||!desks.here(target.hwnd))return -1;
+ // Desktop COM calls may process messages. Validate the snapshot again.
+ if(wnd!=panel||menuActive||opened||i!=cardAt(x,y)||list[i].hwnd!=target.hwnd||
+    !IsWindowEnabled(target.hwnd)||!alive(target))return -1;
+ if(PostMessage(target.hwnd,WM_CLOSE,0,0)){
+  closeOnly=true;hotClose=nullptr;
+  blockClickUntil=GetTickCount64()+GetDoubleClickTime();
+ }
+ return -1;
+}
+void navigation(){
+ cancelPress();hotClose=nullptr;closeOnly=false;blockClickUntil=0;
 }
 bool scroll(int delta){
  wheelRemainder+=delta;
@@ -145,11 +187,14 @@ void selectWindow(Win target,bool fromSwitcher=true){
  if(!SetTimer(control,focusTimer,45,nullptr))cancelFocus();
 }
 void end(bool commit,bool exact=false){
+ // Releasing Alt after closing a card should not steal focus from a save
+ // dialog. A new navigation command or deliberate card click opts back in.
+ if(!exact&&(pressedClose||closeOnly))commit=false;
  if(!commit)cancelFocus();
  if(!wnd)return;
  if(commit&&!exact)pruneClosed();
  for(auto& v:list)release(v);
- live=false;wheelRemainder=0;pressedCard=nullptr;
+ live=false;wheelRemainder=0;navigation();
  Win target{};
  if(commit&&pos>=0&&pos<int(list.size()))target=move(list[pos]);
  auto old=wnd;wnd=nullptr;KillTimer(old,1);
@@ -183,25 +228,41 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_CLOSE){if(h==wnd)end(false);return 0;}
  if(m==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
  if(m==WM_MOUSEWHEEL&&h==wnd){
-  if(scroll(GET_WHEEL_DELTA_WPARAM(w)))InvalidateRect(h,nullptr,FALSE);
+  if(scroll(GET_WHEEL_DELTA_WPARAM(w))){navigation();InvalidateRect(h,nullptr,FALSE);}
+  return 0;
+ }
+ if(h==wnd&&(m==WM_MOUSELEAVE||m==WM_CANCELMODE||m==WM_CAPTURECHANGED)){
+  cancelPress();hotClose=nullptr;InvalidateRect(h,nullptr,FALSE);return 0;
+ }
+ if(m==WM_MOUSEMOVE&&h==wnd){
+  float x=GET_X_LPARAM(l)/c.s,y=GET_Y_LPARAM(l)/c.s;
+  int i=cardAt(x,y);
+  HWND over=onClose(i,x,y)?list[i].hwnd:nullptr;
+  if(over!=hotClose){
+   hotClose=over;
+   if(over){TRACKMOUSEEVENT tm{sizeof tm,TME_LEAVE,h,0};TrackMouseEvent(&tm);}
+   InvalidateRect(h,nullptr,FALSE);
+  }
+  if(pressedClose&&pressedCard!=over)cancelPress();
+  if(over)SetCursor(LoadCursor(nullptr,IDC_HAND));
   return 0;
  }
  if(m==WM_LBUTTONDOWN&&h==wnd){
-  int i=cardAt(GET_X_LPARAM(l)/c.s,GET_Y_LPARAM(l)/c.s);
-  pressedCard=i>=0?list[i].hwnd:nullptr;
+  startClick(GET_X_LPARAM(l)/c.s,GET_Y_LPARAM(l)/c.s);
+  if(pressedCard){TRACKMOUSEEVENT tm{sizeof tm,TME_LEAVE,h,0};TrackMouseEvent(&tm);}
   return 0;
  }
  if(m==WM_LBUTTONUP&&h==wnd){
-  int i=cardAt(GET_X_LPARAM(l)/c.s,GET_Y_LPARAM(l)/c.s);
-  bool same=i>=0&&list[i].hwnd==pressedCard;
-  pressedCard=nullptr;
-  if(same){pos=i;end(true,true);}
+  int i=finishClick(GET_X_LPARAM(l)/c.s,GET_Y_LPARAM(l)/c.s);
+  if(i>=0){pos=i;end(true,true);}
+  else if(h==wnd)InvalidateRect(h,nullptr,FALSE);
   return 0;
  }
  if(m==WM_TIMER&&h==wnd&&w==1){
   if(!(GetAsyncKeyState(VK_MENU)&0x8000)){end(true);return 0;}
   if(!live){live=true;InvalidateRect(h,nullptr,FALSE);}
   if(pruneClosed()){
+   hotClose=nullptr;cancelPress();
    if(list.empty()){end(false);return 0;}
    InvalidateRect(h,nullptr,FALSE);
   }
@@ -219,8 +280,15 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     if(selected)c.line(b,skinRadius(18),t.accent,2);
     if(!preview(v,x))drawIcon(a,rect(x+(pitch-62)/2,54,54,54),int(54*c.s),&c);
     drawIcon(a,rect(x+12,155,26,26),int(26*c.s),&c);
-    c.text(v.title,rect(x+46,143,pitch-65,25),14,t.ink,true,true);
-    c.text(a.name,rect(x+46,166,pitch-65,22),12,t.sub,false,true);
+    float textWidth=pitch>=120?pitch-100:max(1.f,pitch-65);
+    c.text(v.title,rect(x+46,143,textWidth,25),14,t.ink,true,true);
+    c.text(a.name,rect(x+46,166,textWidth,22),12,t.sub,false,true);
+    if(pitch>=120){
+     auto close=rect(closeX(x)-closeRadius,closeY-closeRadius,2*closeRadius,2*closeRadius);
+     bool hot=hotClose==v.hwnd;
+     c.fill(close,closeRadius,hot?0xc93d50:t.ink,hot?1.f:.08f);
+     c.glyph(L"\uE711",close,12,hot?0xffffff:t.ink);
+    }
    }
    c.text(list[pos].title,rect(21,203,c.w-110,32),14,t.ink,true,true);
    c.text(to_wstring(pos+1)+L" / "+to_wstring(list.size()),rect(c.w-85,203,73,32),13,t.sub,true);
@@ -233,6 +301,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
 void step(int dir){
  if(dir>=3&&dir<=6){
   if(wnd&&!list.empty()){
+   navigation();
    pos=dir==3?0:dir==4?int(list.size())-1:advance(pos,int(list.size()),dir==5?-1:1);
    InvalidateRect(wnd,nullptr,FALSE);
   }
@@ -278,7 +347,7 @@ void step(int dir){
   if(region&&!SetWindowRgn(wnd,region,FALSE))DeleteObject(region);
   SetWindowPos(wnd,HWND_TOPMOST,(b.left+b.right-width)/2,(b.top+b.bottom-height)/2,width,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
   if(!SetTimer(wnd,1,150,nullptr)){end(false);return;}
- }else pos=advance(pos,int(list.size()),dir);
+ }else{navigation();pos=advance(pos,int(list.size()),dir);}
  InvalidateRect(wnd,nullptr,FALSE);
 }
 }

@@ -98,6 +98,7 @@ inline void update(){
  state=ZoriDeskMedia::snapshot();
  pendingSeek.reconcile(state,GetTickCount64());
  const bool changed=old!=state.revision||source!=state.source;
+ if(changed||!state.artwork)view.images.erase(L"@cover");
  if(changed||!state.seekable)hot=-1;
  if((pressed>=6&&(!state.seekable||changed))||((pressed>=0&&pressed<3)&&changed)){
   pressed=-1;if(GetCapture()==window)ReleaseCapture();
@@ -146,6 +147,19 @@ inline unsigned tint(unsigned a,unsigned b,unsigned amount){
  for(int i=0;i<24;i+=8)result|=((((a>>i)&255)*(100-amount)+((b>>i)&255)*amount)/100)<<i;
  return result;
 }
+inline bool drawCover(Canvas& c,Box art){
+ if(!state.available||!state.artwork)return false;
+ auto entry=c.images.try_emplace(L"@cover");
+ auto& bitmap=entry.first->second;
+ if(entry.second){
+  constexpr UINT n=ZoriDeskMedia::Artwork::side;
+  auto props=D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED));
+  c.rt->CreateBitmap(D2D1::SizeU(n,n),state.artwork->pixels,4*n,props,&bitmap);
+ }
+ if(!bitmap)return false;
+ c.rt->DrawBitmap(bitmap.Get(),art);
+ return true;
+}
 inline void paint(){
  auto p=palette();auto& c=view;
  if(!c.begin(window,p.dash))return;
@@ -153,14 +167,14 @@ inline void paint(){
  c.line(rect(.6f,.6f,c.w-1.2f,c.h-1.2f),22,tint(p.dash,p.ink,12));
  Box art=rect(19,19,60,60);
  c.fill(art,14,p.field);
- if(state.available){
+ if(state.available&&!drawCover(c,art)){
   c.fill(art,14,p.accent,.20f);
   auto disc=[&](float r,unsigned col){c.fill(rect(49-r,49-r,r*2,r*2),r,col);};
   disc(23.5f,prefs.theme==2?p.ink:p.panel);
   for(float r:{20.f,17.f,14.f})
    c.rt->DrawEllipse(D2D1::Ellipse({49,49},r,r),c.color(0xffffff,.16f),.85f);
   disc(10,p.accent);disc(2.7f,p.back);
- }else c.glyph(L"\uE8D6",art,26,soft);
+ }else if(!state.available)c.glyph(L"\uE8D6",art,26,soft);
  const auto label=state.available?
    (state.title.empty()?std::wstring(ZL(L"Без названия",L"Untitled")):state.title):std::wstring(ZL(L"Нет активного плеера",L"No active player"));
  const auto detail=state.available?

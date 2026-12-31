@@ -61,7 +61,9 @@ DWORD inputStamp=2;
 #define IsWindowEnabled(h) (!disabled||(h)==popup)
 #define SetForegroundWindow(h) (activated=h)
 #undef PostMessage
-#define PostMessage(h,m,w,l) (command.push_back(int(w)),true)
+vector<HWND> closeRequests;
+#define PostMessage(h,m,w,l) ((m)==WM_CLOSE?closeRequests.push_back(h):command.push_back(int(w)),true)
+#define GetDoubleClickTime() 500
 #define GetAsyncKeyState(vk) (heldKeys.count(vk)?0x8000:0)
 #define CallNextHookEx(...) 0
 #define SendInput(...) 3
@@ -143,6 +145,25 @@ monitor=nullptr;
  assert(cardAt(left,15)==1&&cardAt(left+pitch,15)==2);
  assert(cardAt(left+pitch-1,30)==-1&&cardAt(left-1,30)==-1);
  assert(cardAt(left,14)==-1&&cardAt(left,197)==-1);
+ for(auto& item:list){item.pid=ownerPid;item.tid=35;}
+ wnd=HWND(100);
+ const float cx=closeX(left);
+ assert(onClose(1,cx,166)&&!onClose(1,cx+15,166)&&!onClose(-1,cx,166));
+ startClick(cx,166);assert(finishClick(left+5,168)==-1);
+ startClick(left+5,168);assert(finishClick(cx,166)==-1);
+ startClick(cx,166);assert(finishClick(cx+pitch,166)==-1);
+ startClick(cx,166);cancelPress();assert(finishClick(cx,166)==-1);
+ startClick(cx,166);ownerPid++;assert(finishClick(cx,166)==-1);ownerPid--;
+ startClick(cx,166);list[1].tid++;assert(finishClick(cx,166)==-1);list[1].tid--;
+ startClick(cx,166);disabled=true;assert(finishClick(cx,166)==-1);disabled=false;
+ startClick(cx,166);list[1].hwnd=HWND(31);assert(finishClick(cx,166)==-1);list[1].hwnd=HWND(30);
+ list[1].hwnd=HWND(10);startClick(cx,166);assert(finishClick(cx,166)==-1);list[1].hwnd=HWND(30);
+ assert(closeRequests.empty()&&!closeOnly);
+ startClick(cx,166);assert(finishClick(cx,166)==-1&&closeOnly);
+ startClick(cx,166);assert(finishClick(cx,166)==-1&&closeRequests==vector<HWND>{HWND(30)});
+ clockMs+=510;
+ startClick(left+5,168);assert(finishClick(left+5,168)==1);
+ navigation();assert(!closeOnly);
  assert(!scroll(60)&&!scroll(-60)&&pos==2);
  assert(!scroll(-40)&&!scroll(-40)&&scroll(-40)&&pos==0);
  assert(scroll(WHEEL_DELTA*7)&&pos==2);
@@ -150,6 +171,10 @@ monitor=nullptr;
  assert(!scroll(WHEEL_DELTA*3)&&pos==1);
  assert(!scroll(45));pressedCard=HWND(30);wnd=HWND(40);end(false);
  assert(!wheelRemainder&&!pressedCard&&list.empty());
+ refreshWindows(&list);wnd=HWND(100);slots=1;pos=0;activated=nullptr;
+ startClick(closeX(originX()),166);finishClick(closeX(originX()),166);
+ assert(closeOnly&&closeRequests.back()==HWND(20));end(true);
+ assert(!activated&&!closeOnly&&!pressedCard);
  for(int n=1;n<300;n++){
   assert(advance(-1,n,1)==0&&advance(0,n,-1)==n-1);
   list.resize(n);slots=min(n,8);

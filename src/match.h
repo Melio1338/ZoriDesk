@@ -59,10 +59,30 @@ inline wstring search(const std::vector<wstring>& names,const wstring& query,Pin
   }
  };
  collect(direct);
+ // Initials are a fallback, so existing exact matches keep their ranking.
+ auto initials=[&](const Plan& plan){
+  if(!matches.empty()||plan.words.size()!=1||plan.phrase.size()<2||plan.phrase.size()>8)return;
+  for(int i=0;i<int(names.size());i++){
+   size_t j=0;bool first=true;
+   for(auto ch:names[i]){
+    if(wcschr(L" -._(",ch)){first=true;continue;}
+    if(first){
+     if(ch!=plan.phrase[j])break;
+     if(++j==plan.phrase.size()){matches.push_back({pinned(i)?10:11,i});break;}
+    }
+    first=false;
+   }
+  }
+ };
  wstring hint;
  if(matches.empty()){
   auto alt=alternate(direct.phrase);
   if(!alt.empty()){collect(Plan(alt));if(!matches.empty())hint=alt;}
+ }
+ initials(direct);
+ if(matches.empty()){
+  auto alt=alternate(direct.phrase);
+  if(!alt.empty()){initials(Plan(alt));if(!matches.empty())hint=alt;}
  }
  std::stable_sort(matches.begin(),matches.end(),[](auto a,auto b){return a.score<b.score;});
  for(auto v:matches)out.push_back(v.index);

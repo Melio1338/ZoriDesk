@@ -20,9 +20,13 @@ void trayClick(LPARAM event){
  if(event==WM_LBUTTONUP){post(PreferencesPage);return;}
  if(event!=WM_RBUTTONUP&&event!=WM_CONTEXTMENU)return;
  POINT pt;GetCursorPos(&pt);
- int choice=menu(control,{{1,ZL(L"Настройки ZoriDesk",L"ZoriDesk Settings")},{2,ZL(L"Обзор окон",L"Window overview")},{3,ZL(L"Приложения",L"Applications")},{0,L""},{4,ZL(L"Выйти и вернуть панель Windows",L"Exit and restore Windows taskbar")}},pt);
+ int choice=menu(control,{{1,ZL(L"Настройки ZoriDesk",L"ZoriDesk Settings")},{2,ZL(L"Обзор окон",L"Window overview")},{3,ZL(L"Приложения",L"Applications")},{0,L""},{5,ZL(L"Копировать путь к настройкам",L"Copy settings folder path")},{6,ZL(L"Копировать ссылку на обновления",L"Copy releases link")},{0,L""},{4,ZL(L"Выйти и вернуть панель Windows",L"Exit and restore Windows taskbar")}},pt);
  PostMessage(control,WM_NULL,0,0);
- if(choice)post(choice==1?PreferencesPage:choice==2?Show:choice==3?Grid:Quit);
+ if(choice==5||choice==6){
+  Finder::copyText(choice==5?dataFolder():wstring(L"https://github.com/Melio1338/ZoriDesk/releases"));
+  return;
+ }
+ if(choice>=1&&choice<=4)post(choice==1?PreferencesPage:choice==2?Show:choice==3?Grid:Quit);
 }
 bool dirtyPrefs=false;
 void flushPrefs(){

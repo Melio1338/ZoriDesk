@@ -35,7 +35,7 @@ HWND control,ov,previous;
 Desktops desks;
 #include "layer.h"
 #include "edge.h"
-struct Panel{int movingWidget=0;float dropX=-1;TopIntent intent;EdgeSlide slide;StripLayer layer;bool layered=true;HWND hwnd;HMONITOR mon;RECT r;bool attached=false,hidden=false;Canvas c;int hot=0;int shape[2+WCount*2]{};
+struct Panel{int movingWidget=0;float dropX=-1;TopIntent intent;EdgeSlide slide;StripLayer layer;bool layered=true;HWND hwnd;HMONITOR mon;RECT r;bool attached=false,hidden=false,trackingLeave=false;Canvas c;int hot=0;int shape[2+WCount*2]{};
  int pressedWidget=0,pressedPart=0;
  float glow[WCount]={};float selected=-1;ULONGLONG last=0;};
 vector<unique_ptr<Panel>> panels;
@@ -275,7 +275,10 @@ void refreshWindows(vector<Win>* snapshot=nullptr,HMONITOR filterMonitor=nullptr
  },reinterpret_cast<LPARAM>(&context));
  if(!snapshot)buildDock();
 }
-void syncPanels(){for(auto&p:panels)InvalidateRect(p->hwnd,NULL,FALSE);}
+void syncPanels(){
+ // Edge reveal and reserve() explicitly repaint an appbar as it reappears.
+ for(auto&p:panels)if(!p->hidden||IsWindowVisible(p->hwnd))InvalidateRect(p->hwnd,NULL,FALSE);
+}
 void post(int action){PostMessage(control,command,action,0);}
 namespace Resident{void refresh(bool);void schedule();}
 void tick(){desks.refresh();syncPanels();if(opened){refreshWindows();InvalidateRect(ov,NULL,FALSE);}else Resident::schedule();}
@@ -347,10 +350,23 @@ void go(int i){
 }
 #include "power.h"
 #include "quick.h"
-wstring clockText(){
- SYSTEMTIME st;GetLocalTime(&st);wchar_t date[80],tm[80];
- GetDateFormatEx(ZL(L"ru-RU",L"en-US"),0,&st,prefs.clockDay?L"ddd, d MMM":L"d MMM",date,80,nullptr);GetTimeFormatEx(ZL(L"ru-RU",L"en-US"),0,&st,L"HH':'mm",tm,80);
- return wstring(date)+L"  "+tm;
+// Reuse the formatted text across monitors and animation frames. The timer
+// tracks its own minute so a hover paint cannot consume the next clock tick.
+ULONGLONG clockMinute(const SYSTEMTIME& st){
+ return ((((ULONGLONG(st.wYear)*13+st.wMonth)*32+st.wDay)*24+st.wHour)*60+st.wMinute);
+}
+const wstring& clockText(){
+ SYSTEMTIME st;GetLocalTime(&st);
+ static ULONGLONG last=0;
+ static wstring value;
+ auto key=clockMinute(st)*4+2*int(englishUI)+int(prefs.clockDay);
+ if(key!=last){
+  wchar_t date[80]{},tm[16]{};
+  GetDateFormatEx(ZL(L"ru-RU",L"en-US"),0,&st,prefs.clockDay?L"ddd, d MMM":L"d MMM",date,80,nullptr);
+  swprintf_s(tm,L"%02d:%02d",st.wHour,st.wMinute);
+  value=wstring(date)+L"  "+tm;last=key;
+ }
+ return value;
 }
 #include "productivity.h"
 #include "bar.h"
@@ -389,9 +405,9 @@ void thumbs(bool visible,float t){
   }
  }
 }
+int cols=1,capacity=1;
 #include "library.h"
 #include "search.h"
-int cols=1,capacity=1;
 #include "workspaces.h"
 struct DesktopStrip {
  float rowH,rowW,x;int shown,first;
@@ -436,7 +452,15 @@ void appView(float w,float h,float base){
  capacity=cols*rows;pages=max(1,(int(filtered.size())+capacity-1)/capacity);page=clamp(page,0,pages-1);
  cw=min((w-95)/cols,compact?320.f:160.f);float ch=min(area/rows,compact?72.f:145.f),sz=min({68.f,ch*.53f,cw*.62f});
  y+=(area-rows*ch)*.5f;
- if(filtered.empty())c.text(loaded?ZL(L"Ничего не найдено",L"No results"):ZL(L"Загрузка приложений…",L"Loading applications…"),rect(0,y,w,area),20,0xeeeeee,true);
+ if(answer.kind!=Instant::Kind::None){
+  auto t=palette();float wide=min(510.f,w-48),cy=y+min(area*.42f,155.f);
+  auto card=rect((w-wide)/2,cy-56,wide,112);
+  c.fill(card,skinRadius(18),t.card);
+  bool result=answer.kind==Instant::Kind::Result;
+  auto title=result?answer.value:answer.kind==Instant::Kind::Zero?ZL(L"На ноль делить нельзя",L"Cannot divide by zero"):L"= (120 + 30) × 15%";
+  c.text(title,rect(card.left+10,cy-47,wide-20,54),result?30:21,t.ink,true);
+  c.text(result?ZL(L"Enter · Скопировать результат",L"Enter · Copy result"):ZL(L"Введите выражение после знака =",L"Type an expression after ="),rect(card.left+8,cy+10,wide-16,30),14,t.sub);
+ }else if(filtered.empty())c.text(loaded?ZL(L"Ничего не найдено",L"No results"):ZL(L"Загрузка приложений…",L"Loading applications…"),rect(0,y,w,area),20,0xeeeeee,true);
  for(int i=0;i<capacity&&i+page*capacity<int(filtered.size());i++){
   int idx=filtered[i+page*capacity];float cx=w/2+((i%cols)-(cols-1)/2.f)*cw,cy=y+ch*(i/cols+.5f)-10;
   Box b=rect(cx-cw*.46f,cy-ch*.45f+10,cw*.92f,ch*.90f);
@@ -766,6 +790,10 @@ LRESULT CALLBACK overviewProc(HWND h,UINT m,WPARAM w,LPARAM l){
  }
  if(m==WM_KEYDOWN){
   bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
+  if(grid&&ctrl&&w=='D'){
+   if(!(l&(1LL<<30)))Library::toggleSelectedFavorite();
+   return 0;
+  }
   if(Finder::key(w,ctrl)){InvalidateRect(h,nullptr,FALSE);return 0;}
   if(w==VK_ESCAPE&&grid&&!Library::current.empty())Library::open(0);
   else if(w==VK_ESCAPE){if(grid)switchGrid(false);else closeOverview();}
@@ -788,10 +816,19 @@ LRESULT CALLBACK overviewProc(HWND h,UINT m,WPARAM w,LPARAM l){
   Finder::input(wchar_t(w));return 0;
  }
  if(m==WM_MOUSEWHEEL){
-  int dir=GET_WHEEL_DELTA_WPARAM(w)>0?-1:1;
   POINT wheel{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(h,&wheel);
-  if(grid&&wheel.y/screen.s>=110+DesktopStrip(screen.w,screen.h).rowH&&!(w&MK_CONTROL)){page=clamp(page+dir,0,pages-1);chosen=page*capacity;InvalidateRect(h,nullptr,FALSE);}
-  else if(desks.count()>1)go((desks.active+dir+desks.count())%desks.count());
+  bool overApps=grid&&wheel.y/screen.s>=110+DesktopStrip(screen.w,screen.h).rowH&&!(w&MK_CONTROL);
+  static ULONGLONG last=0;static int residue=0;static bool wasGrid=false;
+  auto now=GetTickCount64();
+  if(now-last>450||overApps!=wasGrid)residue=0;
+  last=now;wasGrid=overApps;
+  residue-=GET_WHEEL_DELTA_WPARAM(w);
+  int steps=residue/WHEEL_DELTA;residue%=WHEEL_DELTA;
+  if(!steps)return 0;
+  if(overApps){
+   int next=clamp(page+steps,0,pages-1);
+   if(next!=page){page=next;chosen=page*capacity;InvalidateRect(h,nullptr,FALSE);}
+  }else if(desks.count()>1){residue=0;go((desks.active+(steps>0?1:-1)+desks.count())%desks.count());}
   return 0;
  }
  if(m==WM_MOUSELEAVE){
@@ -879,6 +916,7 @@ void volume(int delta){
 LRESULT CALLBACK panelProc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_NCCREATE)SetWindowLongPtr(h,GWLP_USERDATA,(LONG_PTR)((CREATESTRUCT*)l)->lpCreateParams);
  auto p=(Panel*)GetWindowLongPtr(h,GWLP_USERDATA);if(!p)return DefWindowProc(h,m,w,l);
+ if(m==WM_MOUSELEAVE||(m==WM_SHOWWINDOW&&!w))p->trackingLeave=false;
  if(m==WM_ERASEBKGND)return 1;
  if(m==WM_PAINT){
   PAINTSTRUCT ps;BeginPaint(h,&ps);
@@ -972,7 +1010,7 @@ LRESULT CALLBACK panelProc(HWND h,UINT m,WPARAM w,LPARAM l){
   Slots layout(p->c.w);
   int z=inside?layout.at(x/p->c.s):0;
   if(z!=p->hot){p->hot=z;InvalidateRect(h,nullptr,FALSE);}
-  if(m==WM_MOUSEMOVE){TRACKMOUSEEVENT e={sizeof e,TME_LEAVE,h,0};TrackMouseEvent(&e);}
+  if(m==WM_MOUSEMOVE&&!p->trackingLeave){TRACKMOUSEEVENT e={sizeof e,TME_LEAVE,h,0};p->trackingLeave=TrackMouseEvent(&e)!=FALSE;}
   if(m==WM_LBUTTONDOWN||m==WM_LBUTTONUP){
    // The quick panel has three independent actions. Match showWidget's
    // pixel-rounded anchor and reject drags between adjacent buttons.
@@ -1183,7 +1221,19 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   }
   return 0;
  }
- if(m==mediaChanged){nowPlaying=ZoriDeskMedia::snapshot();Player::update();syncPanels();if(opened)InvalidateRect(ov,nullptr,FALSE);return 0;}
+ if(m==mediaChanged){
+  auto next=ZoriDeskMedia::snapshot();
+  // Timeline corrections belong to the popup. Compare only fields painted
+  // by the music widget before scheduling any full surface repaints.
+  auto name=[](const ZoriDeskMedia::State& v)->const wstring&{
+   return prefs.mode[WMusic]==1&&!v.artist.empty()?v.artist:v.title;
+  };
+  bool repaint=prefs.placement[WMusic]&&prefs.mode[WMusic]!=2&&(
+    next.available!=nowPlaying.available||next.playing!=nowPlaying.playing||name(next)!=name(nowPlaying));
+  nowPlaying=move(next);Player::update();
+  if(repaint){syncPanels();if(opened)InvalidateRect(ov,nullptr,FALSE);}
+  return 0;
+ }
  if(m==trayEvent){trayClick(l);return 0;}
  if(m==Switcher::msg){Switcher::step(int(w));return 0;}
  if(m==command){
@@ -1254,7 +1304,13 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   }
   if(w==trayTimer)pollTray();
   if(w==Resident::iconBatch){Resident::iconsPending=false;if(!opened&&Resident::wnd)InvalidateRect(Resident::wnd,nullptr,FALSE);}
-  if((w==3||w==74)&&!motion.duration&&updateWidgets())syncPanels();
+  if(w==74){
+   if(updateKeyboardWidgets()){
+    syncPanels();if(opened)InvalidateRect(ov,nullptr,FALSE);
+   }
+   return 0;
+  }
+  if(w==3&&!motion.duration&&updateWidgets())syncPanels();
   if(w==coverCheck){if(motion.duration||menuActive)SetTimer(control,coverCheck,250,nullptr);else checkFullscreen();}
   if(w==3){
    if(motion.duration)return 0;
@@ -1273,7 +1329,11 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
     if(prefs.placement[WQuick]||IsWindowVisible(fly))readNetwork();
     if(wasMuted!=muted||wasOnline!=online||lv!=level){syncPanels();if(IsWindowVisible(fly))InvalidateRect(fly,nullptr,FALSE);}
    }
-   static wstring last;auto time=clockText();if(time!=last){syncPanels();last=time;}
+   if(prefs.placement[WClock]){
+    static ULONGLONG last=0;
+    SYSTEMTIME st;GetLocalTime(&st);auto time=clockMinute(st);
+    if(time!=last){last=time;syncPanels();if(opened)InvalidateRect(ov,nullptr,FALSE);}
+   }
    if(reconcile||stock.empty()||any_of(stock.begin(),stock.end(),[](HWND bar){return !isStockBar(bar)||IsWindowVisible(bar);}))
     stockBars(false);
    if(!opened&&!menuActive){

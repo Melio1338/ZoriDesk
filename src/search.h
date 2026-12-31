@@ -74,7 +74,30 @@ void input(wchar_t c){
  if(IS_LOW_SURROGATE(c)){if(pending)insert(wstring{pending,c});pending=0;return;}
  insert(wstring(1,c));
 }
+bool copyText(const wstring& s){
+ if(s.empty())return false;
+ auto bytes=(s.size()+1)*sizeof(wchar_t);
+ auto memory=GlobalAlloc(GMEM_MOVEABLE,bytes);if(!memory)return false;
+ auto buffer=GlobalLock(memory);
+ if(!buffer){GlobalFree(memory);return false;}
+ memcpy(buffer,s.c_str(),bytes);GlobalUnlock(memory);
+ bool copied=false;
+ if(OpenClipboard(ov)){
+  copied=EmptyClipboard()&&SetClipboardData(CF_UNICODETEXT,memory);
+  CloseClipboard();
+ }
+ if(!copied)GlobalFree(memory);
+ return copied;
+}
 bool key(WPARAM key,bool ctrl){
+ if(grid&&answer.kind==Instant::Kind::Result&&(key==VK_RETURN||(ctrl&&key=='C'&&!selectAll))){
+  tip(copyText(answer.value)?ZL(L"Результат скопирован",L"Result copied"):ZL(L"Буфер обмена занят",L"Clipboard unavailable"));
+  return true;
+ }
+ if(focused&&ctrl&&selectAll&&(key=='C'||key=='X')){
+  if(copyText(query)&&key=='X'){query.clear();cursor=0;changed();}
+  return true;
+ }
  if(ctrl&&(key=='F'||key=='L')){if(!grid){grid=true;filter();motion.begin(1,1,210);}focus();return true;}
  if(ctrl&&key=='V'){
   if(OpenClipboard(ov)){
@@ -136,7 +159,7 @@ void draw(Canvas& c,Box b){
  hit(Search,0,b);
  if(query.empty()){
   scroll=0;
-  c.text(focused?ZL(L"Введите название приложения",L"Type an application name"):ZL(L"Поиск приложений",L"Search apps"),rect(x+5,sy,space,40),15,t.sub,false,true);
+  c.text(focused?ZL(L"Приложение или = 12 × 5",L"App name or = 12 × 5"):ZL(L"Поиск приложений",L"Search apps"),rect(x+5,sy,space,40),15,t.sub,false,true);
   if(!focused&&space>175)c.text(L"Ctrl F",rect(b.right-61,sy,51,40),12,t.sub,true);
  }else{
   Box clear=rect(b.right-38,sy,35,40);hit(Clear,0,clear);

@@ -1,6 +1,11 @@
 #include "media.h"
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.Storage.Streams.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "ole32.lib")
 #include <atomic>
 #include <algorithm>
 #include <cmath>
@@ -18,6 +23,46 @@ using Manager = GlobalSystemMediaTransportControlsSessionManager;
 using Session = GlobalSystemMediaTransportControlsSession;
 using Status = GlobalSystemMediaTransportControlsSessionPlaybackStatus;
 using AsyncStatus = winrt::Windows::Foundation::AsyncStatus;
+using Picture = winrt::Windows::Storage::Streams::IRandomAccessStreamReference;
+
+// Decode a bounded in-memory thumbnail on the media thread. Do not use
+// provider URLs, fetch tracks, or write cover art to the profile.
+std::shared_ptr<const Artwork> decodeArtwork(BYTE* bytes, DWORD count) {
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    UINT w=0,h=0;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CreateStream(&stream)) || FAILED(stream->InitializeFromMemory(bytes,count)) ||
+        FAILED(factory->CreateDecoderFromStream(stream.Get(),nullptr,WICDecodeMetadataCacheOnDemand,&decoder)) ||
+        FAILED(decoder->GetFrame(0,&frame)) || FAILED(frame->GetSize(&w,&h)) ||
+        !w || !h || w>4096 || h>4096 || w*h>4194304) return {};
+    constexpr UINT n=Artwork::side;
+    const int edge=int(std::min(w,h));
+    WICRect crop{(int(w)-edge)/2,(int(h)-edge)/2,edge,edge};
+    ComPtr<IWICBitmapClipper> clip;
+    ComPtr<IWICBitmapScaler> scale;
+    ComPtr<IWICBitmapSource> pixels;
+    auto art=std::make_shared<Artwork>();
+    if (FAILED(factory->CreateBitmapClipper(&clip)) || FAILED(clip->Initialize(frame.Get(),&crop)) ||
+        FAILED(factory->CreateBitmapScaler(&scale)) ||
+        FAILED(scale->Initialize(clip.Get(),n,n,WICBitmapInterpolationModeLinear)) ||
+        FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppPBGRA,scale.Get(),&pixels)) ||
+        FAILED(pixels->CopyPixels(nullptr,4*n,4*n*n,reinterpret_cast<BYTE*>(art->pixels)))) return {};
+    // Antialias the corners once instead of allocating a D2D layer per paint.
+    constexpr int r=30;
+    for(int y=0;y<r;y++)for(int x=0;x<r;x++){
+        float dx=r-x-.5f,dy=r-y-.5f;
+        float opacity=std::clamp(r+.5f-std::sqrt(dx*dx+dy*dy),0.f,1.f);
+        for(UINT row:{UINT(y),n-1-y})for(UINT col:{UINT(x),n-1-x}){
+            auto p=reinterpret_cast<BYTE*>(&art->pixels[row*n+col]);
+            for(int i=0;i<4;i++)p[i]=BYTE(p[i]*opacity);
+        }
+    }
+    return art;
+}
 
 std::wstring label(const winrt::hstring& text) {
     size_t n = text.size() > 256 ? 256 : text.size();
@@ -55,7 +100,7 @@ struct Worker {
             (state.playing && next.playing && next.position > 0 && next.position < next.duration &&
              predicted < state.duration && std::abs(predicted - next.position) < 200);
         if (!window || (state.available == next.available && state.playing == next.playing &&
-                        state.artist == next.artist && state.title == next.title &&
+                        state.artwork == next.artwork && state.artist == next.artist && state.title == next.title &&
                         state.revision == next.revision && state.duration == next.duration &&
                         state.source == next.source && state.rate == next.rate &&
                         state.origin == next.origin && matchingClock &&
@@ -70,19 +115,39 @@ struct Worker {
 
     // WinRT calls may outlive the widget. Their completion handlers only
     // reference a private event and never keep a session or HWND alive.
-    template<class T> bool finished(const T& op) {
+    template<class T> bool finished(const T& op, DWORD timeout=4000) {
         auto ready = std::make_shared<winrt::handle>(CreateEventW(nullptr, TRUE, FALSE, nullptr));
         if (!*ready) return false;
         op.Completed([ready](const auto&, AsyncStatus) noexcept { SetEvent(ready->get()); });
         const HANDLE events[]{quit.get(), ready->get()};
-        if (WaitForMultipleObjects(2, events, FALSE, 4000) != WAIT_OBJECT_0 + 1) {
+        if (WaitForMultipleObjects(2, events, FALSE, timeout) != WAIT_OBJECT_0 + 1) {
             op.Cancel();
             return false;
         }
         return op.Status() == AsyncStatus::Completed;
     }
 
-    State read(const Session& session) {
+    void loadArtwork(const Picture& picture, State& s) noexcept {
+        using namespace winrt::Windows::Storage::Streams;
+        try {
+            if(!picture || !watching || metadataDirty || stopped())return;
+            auto open=picture.OpenReadAsync();
+            if(!finished(open,180)||!watching||metadataDirty)return;
+            auto stream=open.GetResults();
+            if(!stream)return;
+            auto size=stream.Size();
+            if(!size||size>2*1024*1024)return;
+            Buffer buffer{uint32_t(size)};
+            auto read=stream.ReadAsync(buffer,uint32_t(size),InputStreamOptions::None);
+            if(!finished(read,180)||!watching||metadataDirty)return;
+            auto data=read.GetResults();
+            if(!data||data.Length()!=size)return;
+            s.artwork=decodeArtwork(data.data(),data.Length());
+            if(s.artwork&&watching&&!metadataDirty&&!stopped())publish(std::move(s));
+        } catch(...) { /* keep the vinyl fallback */ }
+    }
+
+    State read(const Session& session, Picture& picture) {
         State s;
         if (!session) return s;
         auto info = session.GetPlaybackInfo();
@@ -129,6 +194,7 @@ struct Worker {
             if (state.available) {
                 s.title = state.title;
                 s.artist = state.artist;
+                if(watching)s.artwork=state.artwork;
                 return s;
             }
         }
@@ -139,6 +205,7 @@ struct Worker {
                 if (auto properties = request.GetResults()) {
                     s.title = label(properties.Title());
                     s.artist = label(properties.Artist());
+                    if(watching)try{picture=properties.Thumbnail();}catch(const winrt::hresult_error&){}
                     return s;
                 }
             }
@@ -216,7 +283,12 @@ struct Worker {
                           id > 0 ? session.TrySkipNextAsync() : session.TryTogglePlayPauseAsync();
                 if (finished(op)) (void)op.GetResults();
             }
-            if (!stopped()) publish(read(session));
+            if (!stopped()) {
+                Picture picture{nullptr};
+                auto s=read(session,picture);
+                if(!picture)publish(std::move(s));
+                else {publish(s);loadArtwork(picture,s);}
+            }
         }
     }
 
@@ -271,7 +343,10 @@ void action(int id, ULONGLONG source) {
     SetEvent(active->update.get());
 }
 void watchTimeline(bool visible) {
-    if (active && active->watching.exchange(visible) != visible) SetEvent(active->update.get());
+    if (active && active->watching.exchange(visible) != visible) {
+        if(visible)active->metadataDirty=true;
+        SetEvent(active->update.get());
+    }
 }
 void seek(long long position, ULONGLONG revision) {
     if (!active) return;

@@ -92,16 +92,33 @@ wstring transferRate(ULONGLONG bytes,ULONGLONG ms){
  else swprintf_s(b,ZL(L"%.0f КБ/с",L"%.0f KB/s"),k);
  return b;
 }
-bool updateWidgets(){
+// Layout switching and lock keys share a short timer. Keep disk, network
+// and system load queries out of its input-sensitive path.
+bool updateKeyboardWidgets(){
  bool changed=false;
+ if(prefs.placement[WLocks]){
+  int flags=(GetKeyState(VK_CAPITAL)&1)|((GetKeyState(VK_NUMLOCK)&1)<<1);
+  if(flags!=lockFlags){lockFlags=flags;changed=true;}
+ }
+ if(prefs.placement[WLang]){
+  static LANGID previous=0;
+  auto threadId=GetWindowThreadProcessId(GetForegroundWindow(),nullptr);
+  LANGID lang=LOWORD((ULONG_PTR)GetKeyboardLayout(threadId));
+  wchar_t code[16]{};
+  if(lang!=previous&&GetLocaleInfoW(MAKELCID(lang,SORT_DEFAULT),LOCALE_SISO639LANGNAME,code,16)){
+   previous=lang;
+   CharUpperBuffW(code,DWORD(wcslen(code)));
+   if(langText!=code){langText=code;changed=true;}
+  }
+ }
+ return changed;
+}
+bool updateWidgets(){
+ bool changed=updateKeyboardWidgets();
  auto update=[&](wstring& current,wstring next){if(next!=current){changed=true;current=move(next);}};
  auto tick=GetTickCount64();
  if(prefs.placement[WUptime]&&uptimeMinutes!=tick/60000){
   uptimeMinutes=tick/60000;changed=true;
- }
- if(prefs.placement[WLocks]){
-  int flags=(GetKeyState(VK_CAPITAL)&1)|((GetKeyState(VK_NUMLOCK)&1)<<1);
-  if(flags!=lockFlags){lockFlags=flags;changed=true;}
  }
  static ULONGLONG diskTick=0,netTick=0,in=0,out=0,interfaces=0;
  if(prefs.placement[WDay]){
@@ -152,16 +169,6 @@ bool updateWidgets(){
  }
  if(prefs.placement[WUTC]){
   SYSTEMTIME t;GetSystemTime(&t);wchar_t time[20]{};swprintf_s(time,L"UTC %02d:%02d",t.wHour,t.wMinute);update(utcText,time);
- }
- if(prefs.placement[WLang]){
-  static LANGID previous=0;
-  auto threadId=GetWindowThreadProcessId(GetForegroundWindow(),nullptr);
-  LANGID lang=LOWORD((ULONG_PTR)GetKeyboardLayout(threadId));
-  wchar_t code[16]{};
-  if(lang!=previous&&GetLocaleInfoW(MAKELCID(lang,SORT_DEFAULT),LOCALE_SISO639LANGNAME,code,16)){
-   previous=lang;
-   CharUpperBuffW(code,DWORD(wcslen(code)));update(langText,code);
-  }
  }
  // Setting sliders and language changes also call updateWidgets. Don't
  // recompute load over tiny or stale sampling windows during those events.

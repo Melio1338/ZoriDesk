@@ -28,12 +28,16 @@ void reset(){current.clear();naming=false;editing.clear();original.clear();sourc
 void begin(wstring id,wstring name){source=id;original=editing=name;naming=true;}
 }
 #include "match.h"
+#include "instant.h"
+Instant::Answer answer;
 vector<int> filtered;
 wstring alternateQuery;
 vector<wstring> searchNames;
 void filter(){
  using namespace Library;
  alternateQuery.clear();
+ answer=Instant::solve(query);
+ if(answer.kind!=Instant::Kind::None){filtered.clear();page=chosen=0;return;}
  if(!query.empty()){
   if(searchNames.size()!=apps.size()){
    searchNames.clear();searchNames.reserve(apps.size());
@@ -62,6 +66,18 @@ void update(){
  if(!save())tip(ZL(L"Не удалось сохранить сетку",L"Could not save app grid"));
  query.clear();filter();if(filtered.empty()&&!current.empty()){current.clear();filter();}
  InvalidateRect(ov,nullptr,FALSE);
+}
+void toggleSelectedFavorite(){
+ if(chosen<0||chosen>=int(filtered.size()))return;
+ int i=filtered[chosen];
+ if(i<0||i>=int(apps.size())||apps[i].id.empty())return;
+ auto& entry=index[apps[i].id];entry.favorite=!entry.favorite;
+ if(!save()){entry.favorite=!entry.favorite;tip(ZL(L"Не удалось сохранить сетку",L"Could not save app grid"));return;}
+ bool on=entry.favorite;
+ filter();
+ auto found=find(filtered.begin(),filtered.end(),i);
+ if(found!=filtered.end()){chosen=int(found-filtered.begin());page=chosen/max(1,capacity);}
+ tip(on?ZL(L"Закреплено в меню приложений",L"Pinned in applications"):ZL(L"Откреплено в меню приложений",L"Unpinned in applications"));
 }
 void finish(){
  while(!editing.empty()&&editing.back()==' ')editing.pop_back();

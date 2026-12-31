@@ -1,4 +1,10 @@
-ZoriDesk 18 Beta · Windows 11 x64
+ZoriDesk 19 Beta · Windows 11 x64
+
+Setup restarts ZoriDesk on upgrade. In Win search, try = (120 + 30) * 15%
+and press Enter to copy the answer. Search by initials such as VSC.
+Ctrl + D toggles the selected app's pin in the grid. The tray menu lets you
+copy the settings directory or the releases link.
+Close windows in Alt + Tab using ×. The player shows artwork when available.
 
 Hover over the player timeline to preview a position. Click −10 or +10 repeatedly
 to skip in ten-second steps when supported. Click the duration to show time left.
