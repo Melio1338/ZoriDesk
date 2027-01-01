@@ -40,6 +40,7 @@ BOOL play(const wchar_t* pcm,void*,DWORD flags){
 #define MessageBeep(x) (++fallback)
 #define KillTimer(h,id) (delayMs=0)
 #define SetTimer(h,id,time,cb) (delayMs=(time))
+namespace Hub{void notice(PCWSTR,PCWSTR){}}
 #include "testparts.h"
 int main(){pulse();assert(!updates);prefs.placement[WCountdown]=1;pulse();assert(updates==1);
  key(VK_DELETE);key(VK_RETURN);assert(!countdown.start&&!timerLimit()&&!alarms);

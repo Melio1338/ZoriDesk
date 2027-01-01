@@ -37,7 +37,24 @@ void readNetwork(){
 void status(){readSound();readNetwork();}
 PCWSTR soundSymbol(){return muted||level<.001f?L"\uE74F":level<.34f?L"\uE993":level<.67f?L"\uE994":L"\uE995";}
 PCWSTR netSymbol(){return online?L"\uE839":L"\uE774";}
+constexpr UINT mediaChanged=WM_APP+52;
+ZoriDeskMedia::State mini;
+PlayerSeek::Preview quickSeek;
+
+void miniUpdate(){
+ if(!miniActive)return;
+ auto next=ZoriDeskMedia::snapshot();
+ if(next.artwork!=mini.artwork)qc.images.erase(L"@cover");
+ mini=move(next);quickSeek.reconcile(mini,GetTickCount64());
+ if(mini.playing&&mini.duration)SetTimer(fly,31,400,nullptr);else KillTimer(fly,31);
+ InvalidateRect(fly,nullptr,FALSE);
+}
 void dismissQuick(){
+ if(miniActive){
+  miniActive=false;mini={};quickSeek={};KillTimer(fly,31);
+  if(!IsWindowVisible(Player::window))ZoriDeskMedia::watchTimeline(false);
+  if(!prefs.placement[WMusic]&&!IsWindowVisible(Player::window))ZoriDeskMedia::stop();
+ }
  if(fly&&IsWindowVisible(fly)){if(GetCapture()==fly)ReleaseCapture();sliderDevice.Reset();ShowWindow(fly,SW_HIDE);sliding=false;qc.release();}
 }
 void systemPanel(int,POINT);
@@ -48,7 +65,12 @@ void quick(){
  auto b=mi.rcMonitor;
  SetWindowPos(fly,HWND_TOPMOST,b.right-390,b.top+38,378,264,SWP_NOACTIVATE);
  float s=GetDpiForWindow(fly)/96.f;
- int w=int(378*s),h=int(268*s);
+ miniActive=b.bottom-b.top>(top+stripMargin()+447)*s;
+ if(miniActive){
+  ZoriDeskMedia::start(control,mediaChanged);
+  ZoriDeskMedia::watchTimeline(true);miniUpdate();
+ }
+ int w=int(378*s),h=int((miniActive?412:268)*s);
  status();hoverQuick=pressQuick=-1;
  auto region=CreateRoundRectRgn(0,0,w+1,h+1,int(2*skinRadius(27)*s),int(2*skinRadius(27)*s));
  if(region&&!SetWindowRgn(fly,region,TRUE))DeleteObject(region);
@@ -57,7 +79,9 @@ void quick(){
 }
 void drawQuick(){
  const auto t=palette();auto& c=qc;if(!c.begin(fly,t.card))return;
- c.text(ZL(L"Быстрые настройки",L"Quick settings"),rect(22,14,200,40),16,t.ink,true,true);
+ c.text(ZL(L"Быстрые настройки",L"Quick settings"),rect(22,10,200,28),16,t.ink,true,true);
+ auto minutes=GetTickCount64()/60000;
+ c.text(wstring(ZL(L"В работе  ·  ",L"Uptime  ·  "))+to_wstring(minutes/60)+L":"+(minutes%60<10?L"0":L"")+to_wstring(minutes%60),rect(22,37,200,20),12,t.sub,false,true);
  Box power=rect(232,15,37,37);c.fill(power,19,t.chips);
  if(hoverQuick==8)c.fill(power,19,t.ink,.12f);
  c.glyph(L"\uE7E8",power,17,t.ink);
@@ -80,9 +104,38 @@ void drawQuick(){
   c.text(labels[i],rect(x+44,y,103,57),13,fg,true,true);
   c.glyph(L"\uE76C",rect(x+142,y,17,57),11,fg);
  }
+ if(miniActive){
+  auto card=rect(16,257,346,139);
+  c.fill(card,18,t.field);
+  if(mini.artwork){
+   const auto* px=mini.artwork->pixels;
+   auto tone=Player::tint(px[45*128+56],px[76*128+25],50);
+   c.fill(card,18,tone,.14f);
+  }
+  Box cover=rect(28,269,68,68);
+  if(!Player::drawCover(c,cover,mini)){
+   c.fill(cover,14,t.accent,.18f);
+   c.glyph(L"\uE8D6",cover,28,t.ink);
+  }
+  c.text(mini.title.empty()?ZL(L"Музыка",L"Music"):mini.title,rect(112,274,235,28),16,t.ink,true,true);
+  c.text(!mini.available?ZL(L"Нет активного плеера",L"No active player"):mini.artist,rect(112,301,235,26),13,t.sub,false,true);
+  auto pos=mini.duration?quickSeek.position(mini,GetTickCount64()):0;
+  float fraction=mini.duration?clamp(float(pos)/mini.duration,0.f,1.f):0.f;
+  c.fill(rect(29,346,320,5),3,t.ink,.18f);
+  if(fraction>0)c.fill(rect(29,346,320*fraction,5),3,t.accent);
+  if(hoverQuick==13&&mini.seekable)c.fill(rect(23+320*fraction,342,12,12),6,t.ink);
+  c.text(Player::timestamp(pos),rect(22,355,80,37),12,t.sub);
+  c.text(Player::timestamp(mini.duration),rect(276,355,80,37),12,t.sub);
+  for(int i=0;i<3;i++){
+   auto btn=rect(125+46.f*i,355,36,36);
+   if(i==1||hoverQuick==10+i)c.fill(btn,18,t.accent,i==1?.88f:.18f);
+   c.glyph(i==0?L"\uE892":i==2?L"\uE893":mini.playing?L"\uE769":L"\uE768",btn,16,i==1?accentInk(t.accent):t.ink);
+  }
+ }
  c.end();
 }
 LRESULT CALLBACK quickProc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_TIMER&&w==31){if(miniActive)InvalidateRect(h,nullptr,FALSE);return 0;}
  if(m==WM_PAINT){PAINTSTRUCT ps;BeginPaint(h,&ps);if(IsWindowVisible(h))drawQuick();EndPaint(h,&ps);return 0;}
  if(m==WM_ERASEBKGND)return 1;
  if(m==WM_CLOSE||m==WM_ACTIVATE&&LOWORD(w)==WA_INACTIVE||m==WM_KEYDOWN&&w==VK_ESCAPE){dismissQuick();return 0;}
@@ -101,6 +154,11 @@ LRESULT CALLBACK quickProc(HWND h,UINT m,WPARAM w,LPARAM l){
   for(int i=0;i<4;i++)if(inside(rect(17.f+(i%2)*177,121.f+(i/2)*67,167,57),x,y))t=4+i;
   if(inside(rect(13,68,40,40),x,y))t=2;
   if(inside(rect(53,67,263,41),x,y))t=3;
+  if(miniActive&&mini.available){
+   for(int i=0;i<3;i++)if(inside(rect(125+46.f*i,355,36,36),x,y))t=10+i;
+   if(mini.seekable&&mini.duration&&inside(rect(22,338,334,17),x,y))t=13;
+   if(inside(rect(28,269,320,68),x,y))t=14;
+  }
   if(hoverQuick!=t){
    hoverQuick=t;InvalidateRect(h,nullptr,FALSE);
    if(t>=0){TRACKMOUSEEVENT request{sizeof request,TME_LEAVE,h,0};TrackMouseEvent(&request);}
@@ -124,6 +182,15 @@ LRESULT CALLBACK quickProc(HWND h,UINT m,WPARAM w,LPARAM l){
    if(GetCapture()==h)ReleaseCapture();
    if(!click)return 0;
   }
+  if(m==WM_LBUTTONUP&&t>=10){
+   if(t<=12)ZoriDeskMedia::action(t-11,mini.source);
+   if(t==13){
+    auto target=quickSeek.set(mini,PlayerSeek::at(mini,(x-29)/320.),GetTickCount64());
+    ZoriDeskMedia::seek(target,mini.revision);InvalidateRect(h,nullptr,FALSE);
+   }
+   if(t==14){POINT anchor{};GetCursorPos(&anchor);Player::show(anchor);dismissQuick();}
+   return 0;
+  }
   if(m==WM_LBUTTONUP&&t==2){
    auto d=audioDevice();if(d&&SUCCEEDED(d->SetMute(!muted,nullptr)))muted=!muted;
    syncPanels();InvalidateRect(h,nullptr,FALSE);return 0;
@@ -132,6 +199,7 @@ LRESULT CALLBACK quickProc(HWND h,UINT m,WPARAM w,LPARAM l){
    dismissQuick();
    if(t==0)post(PreferencesPage);
    else if(t==8)post(PowerPage);
+   else if(t==7)post(AlertsPage);
    else if(t>=4&&t<=7){POINT anchor{};GetCursorPos(&anchor);systemPanel(t==4?WNetwork:t==5?WBlue:t==6?WAudio:WNone,anchor);}
   }
   return 0;

@@ -110,11 +110,13 @@ inline wstring label(int tab){
 }
 inline void pulse(){
  if(focus.elapsed()>=duration()){
+  Hub::notice(ZL(L"Фокус",L"Focus"),rest?ZL(L"Перерыв окончен",L"Break finished"):ZL(L"Сеанс завершён",L"Session finished"));
   if(!rest)++sessions;rest=!rest;focus={};
   MessageBeep(MB_OK);
  }
  if(!timerDone&&(countdown.start||countdown.saved)&&countdown.elapsed()>=timerLimit()){
   countdown={};timerDone=true;alarmTone();
+  Hub::notice(ZL(L"Таймер",L"Timer"),ZL(L"Время вышло",L"Time’s up"));
  }
  if(watch.start||focus.start||countdown.start){
   // Reuse one clock for running tools and align the last tick to the deadline.

@@ -1,4 +1,13 @@
-ZoriDesk 20 Beta · Windows 11 x64
+ZoriDesk 21 Beta · Windows 11 x64
+
+Colors now includes 24 themes, with nine new dark palettes.
+Ctrl+Alt+E opens Files. Type to filter, Ctrl+T to add a tab, Ctrl+Tab to switch,
+Ctrl+W to close. Right-click a file to copy it to another folder tab.
+Ctrl+Alt+V shows text from Windows clipboard history if enabled with Win+V.
+Ctrl+Alt+N shows local events and accessible Windows notifications. F5 refreshes.
+Settings → Shell offers Orbit and a full-screen power menu. Esc dismisses it.
+Auto tile is opt-in. Turn it off to restore ordinary window positions.
+Quick settings includes playback controls and cover art.
 
 Win + D minimizes windows on the display under your pointer. Press again to restore.
 Right-click the bar for Show / restore desktop here. Toggle Win + D in the tray

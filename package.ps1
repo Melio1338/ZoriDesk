@@ -15,7 +15,7 @@ $bundle=Join-Path $dist.FullName "ZoriDesk-$number-Portable"
 New-Item -ItemType Directory -Path $bundle|Out-Null
 Copy-Item -LiteralPath "$src/portable/ZoriDesk.exe","$src/README.txt","$src/README.en.txt","$src/Adwaita.txt","$src/VDA-LICENSE.txt" -Destination $bundle
 Copy-Item -LiteralPath "$src/themes","$src/licenses" -Recurse -Destination $bundle
-foreach($item in 'Appearance','Calendar','Exit','Find','Focus','Music','Notes','Power','Settings','Stopwatch','Style','Tasks','Themes','Timer','Tray','Widgets'){
+foreach($item in 'Appearance','Calendar','Alerts','Clipboard','Files','Exit','Find','Focus','Music','Notes','Power','Settings','Stopwatch','Style','Tasks','Themes','Timer','Tray','Widgets'){
  $command=if($item -eq 'Exit'){'quit'}else{$item.ToLowerInvariant()}
  Set-Content -LiteralPath "$bundle/$item.cmd" -Encoding ascii -Value @('@echo off',('start "" "%~dp0ZoriDesk.exe" --'+$command))
 }

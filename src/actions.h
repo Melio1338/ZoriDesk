@@ -117,7 +117,8 @@ void showWidget(int id,HWND source){
    else quick();break;
   }
   case WVolume:quick();break;
-  case WFiles:case WDownloads:{
+  case WFiles:post(FilesPage);break;
+  case WDownloads:{
    PWSTR path=nullptr;
    if(SUCCEEDED(SHGetKnownFolderPath(id==WDownloads?FOLDERID_Downloads:FOLDERID_Profile,0,nullptr,&path))){
     ShellExecuteW(nullptr,L"open",path,nullptr,nullptr,SW_SHOW);CoTaskMemFree(path);

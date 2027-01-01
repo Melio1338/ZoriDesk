@@ -26,10 +26,10 @@ struct DotGesture{
   return clamp(i,0,max(0,desks.count()-1));
  }
 } dotGesture;
-void selectDot(int i){
+void selectDot(int i,bool refreshed=false){
  if(i<0||i>=desks.count())return;
  if(i==desks.active){post(Toggle);return;}
- go(i);
+ go(i,refreshed);
 }
 void symbol(Canvas& c,int id,float cx,float cy,unsigned ink){
  wstring key=L"@symbol"+to_wstring(id)+L":"+to_wstring(ink);
@@ -46,7 +46,7 @@ void symbol(Canvas& c,int id,float cx,float cy,unsigned ink){
  if(img)c.rt->DrawBitmap(img.Get(),rect(roundf((cx-8)*c.s)/c.s,roundf((cy-8)*c.s)/c.s,16,16));
 }
 
-constexpr UINT mediaChanged=WM_APP+52;
+
 ZoriDeskMedia::State nowPlaying;
 wstring langText=L"RU",systemText=L"CPU  —    RAM  —";
 wstring batteryText=L"—",utcText;
@@ -223,6 +223,8 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
  if(p&&!p->layered)shapePanel(*p,layout);
  else for(int k=0;k<layout.count;k++)c.fill(layout.islands[k],stripRadius(),stripColor());
  if(layout.fallback)c.glyph(L"\uE713",rect(c.w/2-22,0,44,float(top)),16,colors.ink);
+ if(prefs.skin==5)for(int k=0;k<layout.count;k++)
+  c.rt->DrawRoundedRectangle(D2D1::RoundedRect(pad(layout.islands[k],.8f),stripRadius(),stripRadius()),c.color(colors.accent,.48f),1.25f);
  DotRow row(layout.b[WDesks]);
  int activeDot=p&&p->hwnd==dotGesture.owner?dotGesture.target:desks.active;
  float target=float(clamp(activeDot-row.first,0,n-1)),current=target;
@@ -275,7 +277,11 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
     for(int j=0;j<n;j++){
      float pos=row.left+(j+.5f)*row.pitch;
      float active=max(0.f,1-abs(j-current));
-     if((mode==2||(!mode&&prefs.numbers))&&row.pitch>=20){
+     if(!mode&&prefs.skin==5){
+      float size=min(row.pitch*.82f,9+10*active);
+      c.fill(rect(pos-size/2,y-size/2,size,size),size*.37f,colors.accent,.25f+.75f*active);
+      if(size>15)c.text(to_wstring(j+row.first+1),rect(pos-10,y-10,20,20),11,accentInk(colors.accent),true);
+     }else if((mode==2||(!mode&&prefs.numbers))&&row.pitch>=20){
       Box badge=rect(pos-11,y-10,22,20);
       if(j==int(target))c.fill(badge,10,colors.accent);
       c.text(to_wstring(j+row.first+1),badge,12,j==int(target)?accentInk(colors.accent):ink,true);

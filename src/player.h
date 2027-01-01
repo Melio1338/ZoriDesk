@@ -12,6 +12,7 @@ extern bool muted;
 PCWSTR soundSymbol();
 void syncPanels();
 
+inline bool miniActive=false;
 namespace Player {
 inline HWND window{};
 inline Canvas view;
@@ -111,7 +112,8 @@ inline void dismiss(){
  if(!window)return;
  KillTimer(window,entrance);
  KillTimer(window,seekTimer);pendingSeek={};
- KillTimer(window,timelineTimer);ZoriDeskMedia::watchTimeline(false);
+ KillTimer(window,timelineTimer);
+ if(!miniActive){ZoriDeskMedia::watchTimeline(false);if(!prefs.placement[WMusic])ZoriDeskMedia::stop();}
  KillTimer(window,audioTimer);output.Reset();
  if(GetCapture()==window)ReleaseCapture();
  if(IsWindowVisible(window))ShowWindow(window,SW_HIDE);
@@ -147,7 +149,7 @@ inline unsigned tint(unsigned a,unsigned b,unsigned amount){
  for(int i=0;i<24;i+=8)result|=((((a>>i)&255)*(100-amount)+((b>>i)&255)*amount)/100)<<i;
  return result;
 }
-inline bool drawCover(Canvas& c,Box art){
+inline bool drawCover(Canvas& c,Box art,const ZoriDeskMedia::State& state=Player::state){
  if(!state.available||!state.artwork)return false;
  auto entry=c.images.try_emplace(L"@cover");
  auto& bitmap=entry.first->second;

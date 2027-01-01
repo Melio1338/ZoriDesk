@@ -39,19 +39,33 @@ for(int i=1;i<=4;i++){
  cv.text(shellNames[i],rect(x+148,y+18,122,28),16,p.fg,true,true);
  cv.text(desc[i],rect(x+148,y+46,122,24),12,p.sub,false,true);
 }
-Box custom=rect(24,306,572,44);selectedCard(custom,Skin,0,1,!prefs.skin);
+Box orbit=rect(315,306,281,44);selectedCard(orbit,Skin,5,1,prefs.skin==5);
+cv.fill(rect(329,315,124,26),8,p.sky);
+for(float x:{334.f,378.f,422.f})cv.fill(rect(x,319,26,8),4,p.bg);
+cv.fill(rect(334,330,49,7),2,p.card);cv.fill(rect(387,330,60,7),2,p.accent);
+cv.text(L"Orbit",rect(463,306,122,44),16,p.fg,true,true);
+Box custom=rect(24,306,281,44);selectedCard(custom,Skin,0,1,!prefs.skin);
 cv.glyph(L"\uE713",rect(35,307,31,42),16,p.fg);
 cv.text(ZL(L"Свой стиль",L"Custom"),rect(76,306,160,44),14,p.fg,true,true);
-cv.text(ZL(L"Мои параметры панели и дока",L"My panel and dock settings"),rect(322,306,260,44),13,p.sub);
+
 cv.text(ZL(L"Меню питания",L"Power menu"),rect(26,360,260,34),17,p.fg,true,true);
 Box preview=rect(406,361,188,32);
 if(add(preview,PreviewPower,0,3))cv.fill(preview,10,p.fg,.09f);
 cv.text(ZL(L"Открыть меню  ›",L"Open menu  ›"),preview,14,p.fg,true);ring(preview,3);
-PCWSTR powerLabels[]={ZL(L"По стилю",L"Match style"),ZL(L"Круги",L"Circles"),ZL(L"Плитки",L"Tiles"),ZL(L"Список",L"List"),ZL(L"Лента",L"Ribbon"),ZL(L"Фокус",L"Focus")};
-for(int k=0;k<6;k++){
+PCWSTR powerLabels[]={ZL(L"По стилю",L"Match style"),ZL(L"Круги",L"Circles"),ZL(L"Плитки",L"Tiles"),ZL(L"Список",L"List"),ZL(L"Лента",L"Ribbon"),ZL(L"Фокус",L"Focus"),ZL(L"Экран",L"Full")};
+D2D1_MATRIX_3X2_F baseTransform{};cv.rt->GetTransform(&baseTransform);
+for(int k=0;k<7;k++){
  float x=24+k*96.f;Box tile=rect(x,405,92,106);
+ cv.rt->SetTransform(baseTransform);
+ tile.left=24+k*82.f;tile.right=tile.left+78;
  selectedCard(tile,PowerLook,k,2,prefs.powerLook==k);
- int mode=k?k-1:prefs.skin==2||prefs.skin==4?2:prefs.skin==3?1:0;
+ cv.rt->SetTransform(D2D1::Matrix3x2F::Scale(.85f,1.f,D2D1::Point2F(24,0))*baseTransform);
+ int mode=k?k-1:prefs.skin==5?5:prefs.skin==2||prefs.skin==4?2:prefs.skin==3?1:0;
+ if(mode==5){
+  cv.fill(rect(x+9,421,74,47),6,p.sky);
+  for(int j=0;j<4;j++)cv.fill(rect(x+13+j*17,437,14,19),4,j==3?p.fg:p.card);
+  cv.fill(rect(x+37,426,18,5),2,p.bg);
+ }
  if(mode==4){
   cv.fill(rect(x+10,425,31,42),7,p.accent,.15f);
   cv.fill(rect(x+16,432,19,19),10,p.accent,.4f);
@@ -79,4 +93,5 @@ for(int k=0;k<6;k++){
   }
  }
  cv.text(powerLabels[k],rect(x+2,475,88,26),13,p.fg,prefs.powerLook==k);
+ cv.rt->SetTransform(baseTransform);
 }

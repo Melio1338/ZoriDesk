@@ -13,10 +13,12 @@ inline bool filled[3]{};
 inline void refreshSlots(){for(int i=0;i<3;i++)filled[i]=hasProfile(i+1);}
 inline Canvas cv;
 inline float scale=1,ox=0,oy=0;
+inline float railPos=0,railFrom=0;
+inline ULONGLONG railStart=0;
 inline int tab=0,focus=0,hover=-1,pressed=-1;
 inline bool keyboard=false,tracking=false;
 inline auto startup=ZoriStartup::State::Off;
-enum Field {SavedLook,SwitchMode,Language,CssEdit,CssApply,CssOff,Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,EnabledOnly,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,PreviewMode,Reset};
+enum Field {TileMode,SavedLook,SwitchMode,Language,CssEdit,CssApply,CssOff,Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,EnabledOnly,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,PreviewMode,Reset};
 struct Target {Box r;Field field;int choice,row;};
 inline std::vector<Target> targets;
 inline constexpr Field rows[7][14]={{Pages,Theme,Icon,Shade,Blur,Animation,Speed,Autostart,Language,Reset},{Pages,Height,TimeOnly,Date,Full,Stock,FrameLimit,SwitchMode,Reset},{Pages,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,EnabledOnly,Reset},{Pages,Theme,CssEdit,CssApply,CssOff,Reset},
@@ -90,6 +92,7 @@ inline void change(Field f,int n){
   if(!ok)panelMenu(prefWindow,{{1,L"OK"}},pt,label.c_str(),ZL(L"Проверьте settings.ini и theme.css",L"Check settings.ini and theme.css"));
   refreshSlots();redraw();return;
  }
+ if(f==TileMode){prefs.autoTile=!prefs.autoTile;applyPreferences();redraw();return;}
  if(f==SwitchMode){
   RECT r{};GetWindowRect(prefWindow,&r);
   POINT pt{r.left+32,r.bottom-212};
@@ -158,9 +161,20 @@ inline void change(Field f,int n){
  if(f==Skin){
   if(n==prefs.skin)return;
   if(!settingsIO(true)){MessageBoxW(prefWindow,ZL(L"Не удалось сохранить текущий стиль.",L"Could not save current style."),L"ZoriDesk",MB_ICONWARNING);return;}
-  settingsIO(false,n);applyPreferences();redraw();return;
+  auto before=prefs;settingsIO(false,n);
+  if(n==5){
+   prefs.icon=before.icon;prefs.dockFinish=before.dockFinish;prefs.dockMark=before.dockMark;
+   prefs.dockGap=before.dockGap;prefs.dockRadius=before.dockRadius;
+   prefs.dockPadding=before.dockPadding;prefs.tintedDock=before.tintedDock;
+  }
+  applyPreferences();redraw();return;
  }
- if(f==Pages){filtering=false;scrolling=false;enabledOnly=false;widgetQuery.clear();if(n==2)filterWidgets();tab=n;focus=0;hover=-1;redraw();return;}
+ if(f==Pages){filtering=false;scrolling=false;enabledOnly=false;widgetQuery.clear();if(n==2)filterWidgets();
+  BOOL allow=TRUE;SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&allow,0);
+  if(prefWindow&&IsWindowVisible(prefWindow)&&prefs.animations&&allow&&n!=tab&&SetTimer(prefWindow,9,15,nullptr)){
+   railFrom=railPos;railStart=GetTickCount64();
+  }else{railStart=0;railPos=float(n);}
+  tab=n;focus=0;hover=-1;redraw();return;}
  if(f==Reset){
   RECT rc{};GetWindowRect(prefWindow,&rc);POINT pt{(rc.left+rc.right)/2-170,(rc.top+rc.bottom)/2-65};
   if(panelMenu(prefWindow,{{1,ZL(L"Отмена",L"Cancel")},{2,ZL(L"Сбросить настройки панели и оформления",L"Reset panel and appearance")}},pt,ZL(L"Вернуть исходный вид?",L"Restore defaults?"),ZL(L"Закреплённые приложения сохранятся",L"Your pinned apps will be kept"))!=2)return;
@@ -205,8 +219,8 @@ inline void step(Field f,int d,bool cycle=false){
  int v=0,lo=0,hi=0,by=1;
  switch(f){
  case Pages:v=tab;hi=6;break;
- case Skin:v=prefs.skin;hi=4;break;
- case PowerLook:v=prefs.powerLook;hi=5;break;
+ case Skin:v=prefs.skin;hi=5;break;
+ case PowerLook:v=prefs.powerLook;hi=6;break;
  case SavedLook:if(cycle)change(f,focus-3);return;
  case PreviewPower:if(cycle)change(f,0);return;
  case Style:v=prefs.style;hi=3;break;
@@ -258,14 +272,24 @@ inline void paint(HWND h){
  PCWSTR icons[]={L"\uE80F",L"\uE7F4",L"\uECA5",L"\uE790",L"\uE771",L"\uE8A9",L"\uE770"};
  cv.text(L"ZoriDesk",rect(-165,9,148,44),22,p.fg,true,true);
  cv.text(ZL(L"НАСТРОЙКИ",L"SETTINGS"),rect(-165,57,140,25),11,p.sub,true,true);
+ float railY=89+49.f*(railStart?railPos:float(tab));
+ cv.fill(rect(-176,railY,166,43),11,p.accent,.18f);
+ cv.fill(rect(-176,railY+11,4,21),2,p.accent);
  for(int j=0;j<7;++j){
   float y=89+49.f*j;Box item=rect(-176,y,166,43);
   bool active=j==tab,hot=add(item,Pages,j,0);
-  if(active||hot)cv.fill(item,11,active?p.accent:p.fg,active?.18f:.07f);
-  if(active){cv.fill(rect(-176,y+11,4,21),2,p.accent);ring(item,0);}
+  if(hot&&!active)cv.fill(item,11,p.fg,.07f);
+  if(active)ring(item,0);
   cv.glyph(icons[j],rect(-168,y,34,43),16,active?p.fg:p.sub);
   cv.text(names[j],rect(-128,y,112,43),15,p.fg,active,true);
  }
+ Box tileSwitch=rect(-176,449,166,60);
+ cv.fill(tileSwitch,12,prefs.autoTile?p.accent:p.bg,prefs.autoTile?.20f:1.f);
+ if(add(tileSwitch,TileMode,0,0))cv.fill(tileSwitch,12,p.fg,.08f);
+ cv.text(ZL(L"Мозаика",L"Auto tile"),rect(-164,454,100,24),14,p.fg,true,true);
+ cv.fill(rect(-58,457,36,19),10,prefs.autoTile?p.accent:p.sub);
+ cv.fill(rect(prefs.autoTile?-39.f:-56.f,459,15,15),8,0xffffff);
+ cv.text(ZL(L"Раскладка окон",L"Window layout"),rect(-164,478,140,24),12,p.sub,false,true);
  cv.text(L"Ctrl + 1 … 7",rect(-165,520,147,34),13,p.sub,false,true);
  cv.text(names[tab],rect(25,9,340,47),24,p.fg,true,true);
  cv.text(ZL(L"Настройки",L"Settings"),rect(420,11,175,44),14,p.sub);
@@ -308,15 +332,22 @@ inline void paint(HWND h){
  };
  if(tab==3){
   for(int i=0;i<themeCount;i++){
-   auto t=builtIn(i);float x=24+i%3*193.f,y=66+i/3*92.f;
-   Box tile=rect(x,y,186,86);
+   auto t=builtIn(i);float x=24+i%4*144.5f,y=65+i/4*76.f;
+   Box tile=rect(x,y,138,71);
    bool hot=add(tile,Theme,i,1);
    cv.fill(tile,13,p.card);if(hot)cv.fill(tile,13,p.fg,.08f);
-   sample(t,x+8,y+6,170,53);
-   cv.text(t.name,rect(x+3,y+59,180,26),13,p.fg,i==prefs.theme);
+   cv.fill(rect(x+6,y+5,126,40),8,t.back);
+   cv.fill(rect(x+12,y+10,114,7),3,t.panel);
+   cv.fill(rect(x+17,y+12,14,3),1.5f,t.accent);
+   cv.fill(rect(x+61,y+12,16,3),1.5f,t.ink);
+   cv.fill(rect(x+13,y+20,64,20),4,t.card);
+   cv.fill(rect(x+19,y+25,31,3),1.f,t.ink);
+   cv.fill(rect(x+19,y+32,21,2),1.f,t.sub);
+   cv.fill(rect(x+81,y+20,44,20),4,t.accent);
+   cv.text(t.name,rect(x+2,y+44,134,25),12,p.fg,i==prefs.theme);
    if(i==prefs.theme&&!prefs.customTheme){cv.line(pad(tile,1),12,p.accent,2);
-    cv.fill(rect(x+151,y+8,24,24),12,p.accent);
-    cv.glyph(L"\uE73E",rect(x+151,y+8,24,24),12,accentInk(p.accent));ring(tile,1);}
+    cv.fill(rect(x+92,y+18,24,24),12,p.accent);
+    cv.glyph(L"\uE73E",rect(x+92,y+18,24,24),12,accentInk(p.accent));ring(tile,1);}
   }
  }else if(tab==0){
   auto current=palette();
@@ -443,7 +474,13 @@ inline LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
  case WM_PAINT:{PAINTSTRUCT ps;BeginPaint(h,&ps);paint(h);EndPaint(h,&ps);return 0;}
  case WM_DISPLAYCHANGE:cv.release();redraw();return 0;
  case WM_ACTIVATE:if(LOWORD(wp)!=WA_INACTIVE){refreshSlots();startup=ZoriStartup::status();redraw();SetTimer(h,1,180,nullptr);}break;
- case WM_TIMER:if(wp==1){KillTimer(h,1);redraw();return 0;}break;
+ case WM_TIMER:
+  if(wp==9){
+   float u=max(0.f,1.f-(GetTickCount64()-railStart)/175.f);railPos=tab+(railFrom-tab)*u*u*u;
+   if(!railStart||u<=0){KillTimer(h,9);railStart=0;railPos=float(tab);}
+   redraw();return 0;
+  }
+  if(wp==1){KillTimer(h,1);redraw();return 0;}break;
  case WM_SETFOCUS:case WM_KILLFOCUS:case WM_SIZE:InvalidateRect(h,nullptr,FALSE);return 0;
  case WM_DPICHANGED:{
   auto r=reinterpret_cast<RECT*>(lp);
@@ -512,7 +549,7 @@ inline LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
   if(pressed>=0)return 0;
   keyboard=true;hover=-1;
   if(tab==2&&(wp==VK_PRIOR||wp==VK_NEXT))widgetOffset=std::clamp(widgetOffset+(wp==VK_PRIOR?-10:10),0,lastOffset());
-  else if(tab==3&&focus==1&&(wp==VK_UP||wp==VK_DOWN))change(Theme,(prefs.theme+(wp==VK_UP?themeCount-3:3))%themeCount);
+  else if(tab==3&&focus==1&&(wp==VK_UP||wp==VK_DOWN))change(Theme,(prefs.theme+(wp==VK_UP?themeCount-4:4))%themeCount);
   else if(wp==VK_TAB||wp==VK_UP||wp==VK_DOWN){
    int d=wp==VK_UP||(wp==VK_TAB&&(GetKeyState(VK_SHIFT)&0x8000))?-1:1;
    focus=(focus+d+count())%count();

@@ -14,7 +14,7 @@ struct Preferences {
  int placement[WCount]={0,1,2,3,3,1,0,0,0};
  int order[WCount]={0,WDesks,WApps,WMusic,WClock,WStats,WLang,WTray,WQuick,WPower,WPrefs,WAdd,WCalendar,WTodos,WNotes,WFocus,WStopwatch,WVolume,WBattery,WUTC,WDownloads,WFiles,WCalculator,WCountdown,WCPU,WRAM,WDisk,WNetwork,WDay,WTheme,WFind,WBlue,WAudio,WWifi,WUptime,WLocks};
  int skin=0,powerLook=0,darkChoice=0,lightChoice=2;
- bool localDesktop=true;
+ bool localDesktop=true,autoTile=false;
  int dockFinish=0,dockMark=0,dockPreviews=1,switchMode=0;
  int theme=0,icon=48,panel=32,speed=100,dim=46;
  int dockGap=12,dockRadius=26,dockPadding=20;
@@ -56,6 +56,15 @@ inline constexpr Theme themes[]={
  {L"Aurora",0x0e1724,0x152a36,0x101d2b,0x263e50,0xeafffb,0x5aebc0,0x1b3141,0x2a4859,0xa1c5d3,0x226e70,0},
  {L"Apricot",0xffecd9,0xfff8ee,0xfff4e7,0xffe5ce,0x432b30,0xba442a,0xfffdf9,0xf2e1d9,0x785750,0xf3aa7b,1},
  {L"Orbit",0x100f1d,0x27213d,0x19172b,0x332d4a,0xf6f1ff,0xff9bcb,0x28253f,0x413856,0xc4b6d8,0x725ca8,0},
+ {L"Pitch Black",0x000000,0x111113,0x070709,0x212124,0xf8f8fa,0xdedee5,0x141416,0x28282d,0xb5b5bc,0x414147,0},
+ {L"Violet Haze",0x100f16,0x211e2c,0x15141c,0x353142,0xf6f1ff,0xb49aff,0x24212f,0x39314c,0xcac0dc,0x594a88,0},
+ {L"Night Swim",0x04121f,0x10253b,0x081b2e,0x203955,0xe5f5ff,0x54d3ff,0x102b44,0x214762,0xaecae3,0x126599,0},
+ {L"Ember",0x170e0c,0x30201b,0x211513,0x47312b,0xffeee6,0xff925c,0x32221d,0x4a3027,0xe1bdae,0x91482d,0},
+ {L"Matcha",0x0d140f,0x233326,0x141e17,0x324636,0xecf8ea,0xa5df8b,0x202e23,0x304332,0xb5ccb8,0x406849,0},
+ {L"Cherry Noir",0x170b14,0x361929,0x21111c,0x492238,0xffedf5,0xff759f,0x301b28,0x482536,0xdeb6c8,0x943858,0},
+ {L"Amethyst Mint",0x110e20,0x2b2240,0x1b162c,0x3c3057,0xf3eeff,0x79f2d0,0x2a233e,0x41335a,0xcabce2,0x624b96,0},
+ {L"Black Gold",0x100f0c,0x2b261c,0x181711,0x40392a,0xfff6df,0xeac364,0x26231a,0x383222,0xd3c5a5,0x7d6231,0},
+ {L"Glacier",0x0b1216,0x1d2b31,0x121c21,0x314047,0xedfbff,0xaddaef,0x202d33,0x34454d,0xb7cdd4,0x456470,0},
 };
 inline constexpr int themeCount=int(ARRAYSIZE(themes));
 inline float skinRadius(float r){
@@ -66,7 +75,7 @@ inline float skinRadius(float r){
  return r;
 }
 inline int powerDesign(){
- return prefs.powerLook?prefs.powerLook-1:prefs.skin==2||prefs.skin==4?2:prefs.skin==3?1:0;
+ return prefs.powerLook?prefs.powerLook-1:prefs.skin==5?5:prefs.skin==2||prefs.skin==4?2:prefs.skin==3?1:0;
 }
 #include "customtheme.h"
 inline Theme builtIn(int index){
@@ -88,19 +97,20 @@ inline unsigned stripColor(){
  auto channel=[&](int shift){return (((t.card>>shift)&255)*4+((t.accent>>shift)&255))/5;};
  return (channel(16)<<16)|(channel(8)<<8)|channel(0);
 }
-inline constexpr LabelSet<5> shellNames={{L"Свой стиль",L"GNOME",L"Компакт",L"Острова",L"Контур"},{L"Custom",L"GNOME",L"Compact",L"Islands",L"Outline"}};
+inline constexpr LabelSet<6> shellNames={{L"Свой стиль",L"GNOME",L"Компакт",L"Острова",L"Контур",L"Orbit"},{L"Custom",L"GNOME",L"Compact",L"Islands",L"Outline",L"Orbit"}};
 struct Geometry{int panel,style,margin,spacing,radius,surface,icon,gap,corner,padding;bool tint,numbers,clock;};
 inline constexpr Geometry profiles[]={
  {32,1,6,6,16,1,40,12,26,20,false,false,false},
  {32,0,0,6,16,0,48,12,26,20,false,false,false},
  {28,0,0,3,4,1,32,0,2,12,true,true,false},
  {36,2,9,9,20,2,48,24,26,28,true,false,true},
- {32,3,6,6,0,0,40,12,2,20,true,true,true}
+ {32,3,6,6,0,0,40,12,2,20,true,true,true},
+ {36,2,6,3,16,2,40,12,14,20,true,false,true}
 };
 inline void defaultsFor(Preferences& p,int idx){
  auto g=profiles[idx];p.panel=g.panel;p.style=g.style;p.margin=g.margin;p.spacing=g.spacing;
  p.radius=g.radius;p.surface=g.surface;p.icon=g.icon;p.dockGap=g.gap;p.dockRadius=g.corner;
- p.dockFinish=0;p.dockMark=0;p.inset=6;
+ p.dockFinish=idx==5?2:0;p.dockMark=idx==5?1:0;p.inset=idx==5?9:6;
  p.dockPadding=g.padding;p.tintedDock=g.tint;p.numbers=g.numbers;p.accentClock=g.clock;
 }
 inline std::wstring profileKey(int slot){return L"Appearance"+std::to_wstring(slot);}
@@ -128,7 +138,7 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
   return n<lo||n>hi||(n-lo)%step?v:n;
  };
  auto& p=slot?snapshot:prefs;
- p.skin=switchTo>=0?switchTo:field(L"ShellDesign",p.skin,0,4);
+ p.skin=switchTo>=0?switchTo:field(L"ShellDesign",p.skin,0,5);
  if(!save&&(switchTo>=0||p.skin!=0))defaultsFor(p,p.skin);
  auto shape=[&](PCWSTR k,int v,int lo,int hi,int step=1){
   if(p.skin)section=L"Layout"+std::to_wstring(p.skin);
@@ -137,7 +147,7 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
  };
  if(!slot)englishUI=field(L"English",englishUI,0,1)!=0;
  p.customTheme=field(L"CustomTheme",p.customTheme,0,1)!=0;
- p.powerLook=field(L"PowerDesign",p.powerLook,0,5);
+ p.powerLook=field(L"PowerDesign",p.powerLook,0,6);
  p.darkChoice=field(L"DarkChoice",p.darkChoice,0,themeCount-1);p.lightChoice=field(L"LightChoice",p.lightChoice,0,themeCount-1);
  p.theme=field(L"Theme",p.theme,0,themeCount-1);p.icon=shape(L"Icon",p.icon,32,64,8);
  p.panel=shape(L"Panel",p.panel,28,40,4);p.speed=field(L"Speed",p.speed,75,150,25);
@@ -160,6 +170,7 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
  p.accentClock=shape(L"AccentClock",p.accentClock,0,1)!=0;
  p.numbers=shape(L"DeskNumbers",p.numbers,0,1)!=0;
  p.timeOnly=field(L"ClockTimeOnly",p.timeOnly,0,1)!=0;
+ if(!slot)p.autoTile=field(L"AutoTile",p.autoTile,0,1)!=0;
  if(!slot)p.localDesktop=field(L"LocalDesktop",p.localDesktop,0,1)!=0;
  if(!slot)p.switchMode=field(L"SwitchMode",p.switchMode,0,2);
  p.frameLimit=field(L"FrameLimit",p.frameLimit,0,3);

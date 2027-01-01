@@ -6,6 +6,8 @@ int main(){
  wchar_t temp[MAX_PATH]{},suffix[40]{}; GUID id{};
  assert(GetTempPathW(MAX_PATH,temp)&&SUCCEEDED(CoCreateGuid(&id))&&StringFromGUID2(id,suffix,40));
  settingsPath=std::wstring(temp)+suffix+L".ini";
+ assert(themeCount==24);
+ for(int i=15;i<themeCount;i++){assert(!builtIn(i).light&&builtIn(i).accent!=builtIn(i).back);}
  englishUI=true;prefs.switchMode=1;prefs.theme=14;prefs.powerLook=5;prefs.customTheme=true;prefs.placement[WUptime]=2;
  assert(settingsIO(true));englishUI=false;prefs={};
  prefs.switchMode=0;
