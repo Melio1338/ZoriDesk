@@ -9,11 +9,15 @@ int main(){
  assert(themeCount==24);
  for(int i=15;i<themeCount;i++){assert(!builtIn(i).light&&builtIn(i).accent!=builtIn(i).back);}
  englishUI=true;prefs.switchMode=1;prefs.theme=14;prefs.powerLook=5;prefs.customTheme=true;prefs.placement[WUptime]=2;
+ prefs.mosaicGap=20;prefs.mosaicShare=65;prefs.mosaicMode=2;prefs.freeDrag=false;
+ for(int i=1;i<WCount;i++){prefs.widgetStyle[i]=i%5;prefs.widgetColor[i]=i%7;prefs.widgetRound[i]=i%3;prefs.widgetSpace[i]=i%4;}
  assert(settingsIO(true));englishUI=false;prefs={};
  prefs.switchMode=0;
  assert(settingsIO(false)&&prefs.switchMode==1&&englishUI&&prefs.theme==14&&powerDesign()==4&&prefs.customTheme&&prefs.placement[WUptime]==2);
  assert(!wcscmp(widgetNames[WUptime],L"System uptime"));
  englishUI=false;assert(!wcscmp(widgetNames[WUptime],L"Время работы системы"));
+ assert(prefs.mosaicGap==20&&prefs.mosaicShare==65&&prefs.mosaicMode==2&&!prefs.freeDrag);
+ for(int i=1;i<WCount;i++)assert(prefs.widgetStyle[i]==i%5&&prefs.widgetColor[i]==i%7&&prefs.widgetRound[i]==i%3&&prefs.widgetSpace[i]==i%4);
  assert(!hasProfile(1)&&!settingsIO(false,-1,1)&&!settingsIO(true,-1,4));
  for(int i=1;i<=3;++i){
   prefs.skin=i;prefs.theme=i+4;prefs.placement[WNotes]=i;prefs.icon=32+8*i;

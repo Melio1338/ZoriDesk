@@ -2,13 +2,14 @@
 
 <p align="center">
   <strong>Верхняя панель, док и обзор рабочих столов для Windows 11</strong><br>
-  C++17 · Win32 · Direct2D · Beta 18<br>
+  C++17 · Win32 · Direct2D · Beta 22<br>
   <sub>Melio1338 · при участии OpenAI Codex</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.18.0-beta/ZoriDesk-18-Portable.zip"><strong>Скачать Beta 18 · Portable ZIP</strong></a> ·
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.18.0-beta/ZoriDesk-18-Portable.exe">Только EXE</a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.0-beta/ZoriDesk-0.22.0-beta-Setup.exe"><strong>Установить Beta 22</strong></a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.0-beta/ZoriDesk-22-Portable.zip">Portable ZIP</a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.0-beta/ZoriDesk-22-Portable.exe">Только EXE</a> ·
   <a href="https://github.com/Melio1338/ZoriDesk/releases">Все версии</a> ·
   <a href="src/README.txt">Руководство</a>
 </p>
@@ -61,7 +62,23 @@
 
 *Изображения получены с помощью отрисовки ZoriDesk. Приложения, значки и показатели в примерах демонстрационные.*
 
-## Beta 21 в разработке
+## [Beta 22](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.22.0-beta)
+
+**Win + A** открывает быстрые настройки. Там есть мини-плеер, таймер, буфер обмена и заметки. Для перехода к настройкам отдельного виджета нажмите на его название. Режим отображения, акцент, фон, ширина и скругления видны в предпросмотре.
+
+![Настройка виджета](docs/images/widget-22.png)
+
+Нажмите **Мозаика** в боковом меню. Можно задать долю главного окна, выбрать сетку или расположение главного окна, изменить зазоры и разрешить ручное перемещение отдельных окон вне раскладки. Переключатель справа включает автоматическое размещение.
+
+![Настройки мозаики](docs/images/mosaic-22.png)
+
+Настройки можно растянуть или развернуть. Ctrl + K ищет параметры, темы и виджеты. Стрелки выбирают результат, Enter открывает его, Esc возвращает на предыдущую страницу.
+
+Встроенный файловый менеджер удалён. «Файлы», «Загрузки» и Ctrl + Alt + E используют [RustyFiles](https://github.com/gelenmedya/rustyfiles), если он установлен в стандартную папку текущего пользователя. Иначе откроется Проводник. Системные ассоциации не меняются.
+
+![Поиск по настройкам](docs/images/settings-22.png)
+
+## Beta 21
 
 В разделе «Цвета» доступны 24 палитры. Девять новых тёмных тем включают Pitch Black, Violet Haze, Night Swim, Ember, Matcha, Cherry Noir, Amethyst Mint, Black Gold и Glacier.
 
@@ -156,7 +173,7 @@
 
 ## Сборка
 
-Установите Visual Studio 2022 с компонентами C++ для рабочего стола, Windows SDK и стабильный Rust для x86_64-pc-windows-msvc (команда rustc в PATH). В корне репозитория выполните одну из команд.
+Установите Visual Studio 2022 с компонентами C++ для рабочего стола и Windows SDK. В корне репозитория выполните одну из команд.
 
 | Вариант | Команда | Результат |
 | --- | --- | --- |

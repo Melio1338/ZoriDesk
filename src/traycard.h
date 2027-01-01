@@ -38,7 +38,7 @@ struct Card{
  void paint(){
   auto t=palette();
   if(!layer.begin(hwnd,c)){done=true;return;}
-  c.fill(rect(0,0,c.w,c.h),skinRadius(21),t.card);
+  c.fill(rect(0,0,c.w,c.h),skinRadius(21),t.card);c.surface(rect(0,0,c.w,c.h),skinRadius(21),t.accent,.14f);
   c.rt->DrawRoundedRectangle(D2D1::RoundedRect(rect(.5f,.5f,c.w-1,c.h-1),skinRadius(21),skinRadius(21)),c.color(t.ink,.13f),1);
   c.text(ZL(L"Трей",L"Tray"),rect(16,7,c.w-142,32),15,t.ink,true,true);
   c.fill(setting(),skinRadius(16),t.ink,hot==-2?.15f:.06f);

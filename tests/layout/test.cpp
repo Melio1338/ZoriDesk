@@ -16,7 +16,7 @@ int main(){
   prefs.style=style;prefs.inset=pad;prefs.spacing=gap;prefs.margin=12;
   desksCount=group==0?9:group*2;
   for(int j=1;j<WCount;++j){
-   prefs.mode[j]=mode;
+   prefs.mode[j]=mode;prefs.widgetSpace[j]=rng()%4;
    prefs.placement[j]=!listed(j)?0:(group>0&&group<4)?group:1+rng()%3;
   }
   shuffle(prefs.order+1,prefs.order+WCount,rng);

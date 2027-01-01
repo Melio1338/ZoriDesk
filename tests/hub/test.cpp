@@ -10,7 +10,7 @@
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include "../../src/hubdata.h"
 using namespace std;
-struct Prefs{bool autoTile=false,resident=true;int icon=40,dockGap=12,panel=32,margin=6;} prefs;
+struct Prefs{bool autoTile=false,resident=true,freeDrag=true;int mosaicMode=0,mosaicGap=12,mosaicShare=55;int icon=40,dockGap=12,panel=32,margin=6;} prefs;
 struct D{bool here(HWND){return true;}} desks;
 bool exiting=false;HWND control{};
 // Test-only window source. No real desktop enumeration or foreign window movement.
@@ -39,6 +39,11 @@ void live(){
   RECT r{};GetWindowRect(fixtures[i],&r);assert(!EqualRect(&r,&initial[i]));
   for(int j=0;j<i;j++){RECT other{},shared{};GetWindowRect(fixtures[j],&other);assert(!IntersectRect(&shared,&r,&other));}
  }
+ auto saved=Mosaic::saved.at(fixtures.front()).original;
+ Mosaic::changed(nullptr,EVENT_SYSTEM_MOVESIZEEND,fixtures[0],0,0,0,0);
+ assert(Mosaic::floating.size()==1);
+ Mosaic::place(fixtures[0],saved);Mosaic::update();assert(Mosaic::saved.size()==2);
+ Mosaic::reflow();Mosaic::update();assert(Mosaic::saved.size()==3);
  prefs.autoTile=false;Mosaic::configure(false);
  for(int i=0;i<3;i++){
   RECT r{};GetWindowRect(fixtures[i],&r);assert(EqualRect(&r,&initial[i]));DestroyWindow(fixtures[i]);
@@ -46,10 +51,10 @@ void live(){
  puts("PASS: three isolated Win32 windows tiled and restored.");
 }
 int wmain(int argc,wchar_t**argv){
- assert(argc>=2);if(argc>2)live();
+ if(argc>1)live();
  for(RECT r: {RECT{0,0,1920,970},RECT{-1080,-200,0,1600}}){
-  for(int n=2;n<=12;n++){
-   auto boxes=Mosaic::cells(r,n,12);
+  for(int mode=0;mode<3;mode++)for(int gap=0;gap<=24;gap+=4)for(int share=40;share<=70;share+=5)for(int n=2;n<=12;n++){
+   auto boxes=Mosaic::cells(r,n,gap,mode,share);
    assert(boxes.size()==n);
    for(int i=0;i<n;++i){
     auto b=boxes[i];RECT shared{};
@@ -59,14 +64,8 @@ int wmain(int argc,wchar_t**argv){
   }
  }
  assert(Mosaic::cells({0,0,500,200},3,12).empty());
- assert(Hub::parent(L"C:\\test")==L"C:\\");
- assert(Hub::parent(L"C:\\").empty());
- assert(Hub::match({L"Папка"} ,L"ПАП"));
- Hub::Result test;Hub::list(test,argv[1]);assert(!test.status&&test.rows.size()==2);
- assert(test.rows[0].dir&&test.rows[1].name==L"Файл.txt");
- Hub::Result cancelled;cancelled.cancel=true;Hub::list(cancelled,argv[1]);assert(cancelled.rows.empty());
- Hub::Result missing;Hub::list(missing,Hub::join(argv[1],L"missing"));assert(missing.status==1);
- puts("PASS: Rust directory listing, Unicode filter, cancellation, missing path and 22 mosaic layouts.");
+ assert(Hub::match({L"Папка"}, L"ПАП"));
+ puts("PASS: Unicode filter and 3234 mosaic layouts.");
  winrt::init_apartment();
  try{printf("Clipboard history enabled: %d\n",winrt::Windows::ApplicationModel::DataTransfer::Clipboard::IsHistoryEnabled());}catch(...){puts("No clipboard status");}
  using namespace winrt::Windows::UI::Notifications::Management;

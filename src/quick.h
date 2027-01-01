@@ -49,7 +49,12 @@ void miniUpdate(){
  if(mini.playing&&mini.duration)SetTimer(fly,31,400,nullptr);else KillTimer(fly,31);
  InvalidateRect(fly,nullptr,FALSE);
 }
+bool quickTools=false;
+Box quickShortcut(int i){return rect(16+i*117.f,miniActive?405.f:257.f,112,38);}
+ULONGLONG quickStarted=0;
+int quickY=0;
 void dismissQuick(){
+ if(fly)KillTimer(fly,32);
  if(miniActive){
   miniActive=false;mini={};quickSeek={};KillTimer(fly,31);
   if(!IsWindowVisible(Player::window))ZoriDeskMedia::watchTimeline(false);
@@ -70,15 +75,21 @@ void quick(){
   ZoriDeskMedia::start(control,mediaChanged);
   ZoriDeskMedia::watchTimeline(true);miniUpdate();
  }
- int w=int(378*s),h=int((miniActive?412:268)*s);
+ quickTools=b.bottom-b.top>(top+stripMargin()+(miniActive?475:331))*s;
+ int w=int(378*s),h=int(((miniActive?412:268)+(quickTools?46:0))*s);
  status();hoverQuick=pressQuick=-1;
  auto region=CreateRoundRectRgn(0,0,w+1,h+1,int(2*skinRadius(27)*s),int(2*skinRadius(27)*s));
  if(region&&!SetWindowRgn(fly,region,TRUE))DeleteObject(region);
- SetWindowPos(fly,HWND_TOPMOST,clamp(int(p.x)-w/2,int(b.left+10*s),max(int(b.left+10*s),int(b.right-w-10*s))),b.top+int((top+stripMargin()+7)*s),w,h,SWP_SHOWWINDOW);
+ BOOL allow=TRUE;SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&allow,0);
+ quickY=b.top+int((top+stripMargin()+7)*s);quickStarted=GetTickCount64();
+ int delta=prefs.animations&&allow&&SetTimer(fly,32,12,nullptr)?int(12*s):0;
+ SetWindowPos(fly,HWND_TOPMOST,clamp(int(p.x)-w/2,int(b.left+10*s),max(int(b.left+10*s),int(b.right-w-10*s))),quickY-delta,w,h,SWP_SHOWWINDOW);
  SetForegroundWindow(fly);SetFocus(fly);InvalidateRect(fly,nullptr,FALSE);
 }
 void drawQuick(){
  const auto t=palette();auto& c=qc;if(!c.begin(fly,t.card))return;
+ c.surface(rect(0,0,c.w,c.h),skinRadius(27),t.accent,.13f);
+ c.fill(rect(16,65,346,45),15,t.field,.7f);
  c.text(ZL(L"Быстрые настройки",L"Quick settings"),rect(22,10,200,28),16,t.ink,true,true);
  auto minutes=GetTickCount64()/60000;
  c.text(wstring(ZL(L"В работе  ·  ",L"Uptime  ·  "))+to_wstring(minutes/60)+L":"+(minutes%60<10?L"0":L"")+to_wstring(minutes%60),rect(22,37,200,20),12,t.sub,false,true);
@@ -90,7 +101,7 @@ void drawQuick(){
   c.glyph(i?L"\uE711":L"\uE713",a,16,t.ink);
  }
  c.glyph(soundSymbol(),rect(13,68,40,40),19,hoverQuick==2?t.accent:t.ink);
- c.fill(rect(61,85,247,5),2.5f,t.ink,.25f);c.fill(rect(61,85,247*level,5),2.5f,t.accent);
+ c.fill(rect(61,83,247,9),4.5f,t.ink,.18f);c.fill(rect(61,83,247*level,9),4.5f,t.accent);
  c.fill(rect(53+247*level,79,17,17),9,t.ink);
  c.text(to_wstring(int(level*100+.5f))+L"%",rect(312,68,57,40),13,t.ink);
  const wchar_t* labels[]={ZL(L"Сеть",L"Network"),L"Bluetooth",ZL(L"Звук",L"Sound"),ZL(L"Уведомления",L"Notifications")};
@@ -99,14 +110,16 @@ void drawQuick(){
   float x=17.f+(i%2)*177,y=121.f+(i/2)*67;Box a=rect(x,y,167,57);
   bool active=i==0&&online;
   auto fg=active?accentInk(t.accent):t.ink;
-  c.fill(a,skinRadius(28),active?t.accent:t.chips);if(hoverQuick==4+i)c.fill(a,skinRadius(28),fg,.10f);
+  c.fill(a,skinRadius(16),active?t.accent:t.chips);
+  c.fill(rect(x+8,y+12,32,32),12,fg,.08f);
+  if(hoverQuick==4+i)c.fill(a,skinRadius(16),fg,.14f);
   c.glyph(symbols[i],rect(x+7,y,36,57),17,fg);
   c.text(labels[i],rect(x+44,y,103,57),13,fg,true,true);
   c.glyph(L"\uE76C",rect(x+142,y,17,57),11,fg);
  }
  if(miniActive){
   auto card=rect(16,257,346,139);
-  c.fill(card,18,t.field);
+  c.fill(card,18,t.field);c.surface(card,18,t.accent,.16f);
   if(mini.artwork){
    const auto* px=mini.artwork->pixels;
    auto tone=Player::tint(px[45*128+56],px[76*128+25],50);
@@ -132,9 +145,25 @@ void drawQuick(){
    c.glyph(i==0?L"\uE892":i==2?L"\uE893":mini.playing?L"\uE769":L"\uE768",btn,16,i==1?accentInk(t.accent):t.ink);
   }
  }
+ if(quickTools){
+  PCWSTR tools[]={ZL(L"Буфер",L"Clipboard"),ZL(L"Таймер",L"Timer"),ZL(L"Заметки",L"Notes")};
+  PCWSTR icons[]={L"\uE77F",L"\uE916",L"\uE70B"};
+  for(int i=0;i<3;i++){
+   auto b=quickShortcut(i);bool hot=hoverQuick==15+i;
+   c.fill(b,12,hot?t.accent:t.chips,hot?.24f:.85f);
+   c.glyph(icons[i],rect(b.left+4,b.top,31,38),14,t.ink);
+   c.text(tools[i],rect(b.left+35,b.top,74,38),13,t.ink,true,true);
+  }
+ }
  c.end();
 }
 LRESULT CALLBACK quickProc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_TIMER&&w==32){
+  float u=max(0.f,1.f-(GetTickCount64()-quickStarted)/160.f);
+  RECT r{};GetWindowRect(h,&r);int y=quickY-int(12*qc.s*u*u*u);
+  if(r.top!=y)SetWindowPos(h,nullptr,r.left,y,0,0,SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOZORDER);
+  if(!u)KillTimer(h,32);return 0;
+ }
  if(m==WM_TIMER&&w==31){if(miniActive)InvalidateRect(h,nullptr,FALSE);return 0;}
  if(m==WM_PAINT){PAINTSTRUCT ps;BeginPaint(h,&ps);if(IsWindowVisible(h))drawQuick();EndPaint(h,&ps);return 0;}
  if(m==WM_ERASEBKGND)return 1;
@@ -159,6 +188,7 @@ LRESULT CALLBACK quickProc(HWND h,UINT m,WPARAM w,LPARAM l){
    if(mini.seekable&&mini.duration&&inside(rect(22,338,334,17),x,y))t=13;
    if(inside(rect(28,269,320,68),x,y))t=14;
   }
+  if(quickTools)for(int j=0;j<3;j++)if(inside(quickShortcut(j),x,y))t=15+j;
   if(hoverQuick!=t){
    hoverQuick=t;InvalidateRect(h,nullptr,FALSE);
    if(t>=0){TRACKMOUSEEVENT request{sizeof request,TME_LEAVE,h,0};TrackMouseEvent(&request);}
@@ -183,6 +213,7 @@ LRESULT CALLBACK quickProc(HWND h,UINT m,WPARAM w,LPARAM l){
    if(!click)return 0;
   }
   if(m==WM_LBUTTONUP&&t>=10){
+   if(t>=15){dismissQuick();post(t==15?ClipboardPage:t==16?CountdownPage:NotesPage);return 0;}
    if(t<=12)ZoriDeskMedia::action(t-11,mini.source);
    if(t==13){
     auto target=quickSeek.set(mini,PlayerSeek::at(mini,(x-29)/320.),GetTickCount64());

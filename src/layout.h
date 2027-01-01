@@ -5,7 +5,7 @@ struct Slots{
  int count=0;
  float moduleInset=0;
  bool fallback=false;
- explicit Slots(float w){
+ explicit Slots(float w,int only=0){
   // Spacing is the gap between targets. Don't add large empty margins inside
   // each target, especially when the user has chosen a continuous strip.
   const float icon=prefs.style==3?30.f:25.f;
@@ -26,7 +26,12 @@ struct Slots{
   if(prefs.mode[WBattery]==2)sizes[WBattery]=67;
   if(prefs.mode[WDay])sizes[WDay]=72;
   if(prefs.mode[WDisk])sizes[WDisk]=72;
+  for(int j=1;j<WCount;j++)sizes[j]+=prefs.widgetSpace[j]*6.f;
   const float h=float(top);
+  if(only>0&&only<WCount){
+   float width=min(w-24.f,sizes[only]);b[only]=rect((w-width)/2,0,width,h);
+   islands[0]=rect(b[only].left-10,0,width+20,h);count=1;return;
+  }
   float edge=prefs.style?max(4.f,stripMargin()*1.6f):0.f;
   float inset=float(prefs.inset);
   float gap=float(prefs.spacing),used[4]{};
@@ -38,6 +43,7 @@ struct Slots{
    if(prefs.style==2)for(int g=1;g<=3;g++)if(used[g]>0)used[g]+=2*inset;
    return used[1]+used[2]+used[3]+edge*2+gap*2+(prefs.style<2?inset*2:0.f);
   };
+  if(measure()>w)for(int j=1;j<WCount;j++)sizes[j]-=prefs.widgetSpace[j]*6.f;
   // Avoid hiding titles or indicators just to preserve decorative space.
   if(measure()>w&&inset>0){
    float requested=inset;

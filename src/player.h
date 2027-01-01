@@ -166,7 +166,9 @@ inline void paint(){
  auto p=palette();auto& c=view;
  if(!c.begin(window,p.dash))return;
  unsigned soft=tint(p.ink,p.dash,25),muted=tint(p.ink,p.dash,52);
- c.line(rect(.6f,.6f,c.w-1.2f,c.h-1.2f),22,tint(p.dash,p.ink,12));
+ c.surface(rect(0,0,c.w,c.h),22,p.accent,.15f);
+ c.fill(rect(10,10,c.w-20,78),17,p.back,.45f);
+ c.fill(rect(14,14,70,70),16,p.accent,.14f);
  Box art=rect(19,19,60,60);
  c.fill(art,14,p.field);
  if(state.available&&!drawCover(c,art)){
@@ -215,12 +217,14 @@ inline void paint(){
   auto b=button(i);bool active=i==hot,down=active&&i==pressed;
   unsigned ink=state.available||i==3?p.ink:muted;
   if(i==1&&state.available){
-   ink=prefs.theme==2?0xffffff:p.panel;
+   ink=accentInk(p.accent);
+   if(state.playing)c.fill(pad(b,-5),30,p.accent,.14f);
    c.fill(b,25,p.accent);
   }else c.fill(b,width(b)*.5f,p.field,i==3||state.available?1.f:.46f);
   if(active)c.fill(b,width(b)*.5f,ink,down?.23f:.11f);
   c.glyph(symbols[i],b,(i==1?21:i==3?12:17)-(down?2:0),ink);
  }
+ c.fill(rect(11,190,c.w-22,46),17,p.back,.45f);
  auto track=trackBox();
  bool active=hot==5||pressed==5;
  c.fill(button(4),18,p.field);

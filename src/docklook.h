@@ -9,7 +9,7 @@ inline unsigned mix(unsigned a,unsigned b,unsigned pct){
 inline void surface(Canvas& c,Box b,float radius,int finish){
  auto t=palette();auto base=prefs.tintedDock?stripColor():t.dash;
  auto shape=D2D1::RoundedRect(b,radius,radius);
- if(finish==0){c.fill(b,radius,base);return;}
+ if(finish==0){c.fill(b,radius,base);c.surface(b,radius,t.accent,.075f);return;}
  auto rim=[&](unsigned col,float a,float stroke){
   auto bb=pad(b,stroke*.5f);float rr=max(radius-stroke*.5f,0.f);
   c.rt->DrawRoundedRectangle(D2D1::RoundedRect(bb,rr,rr),c.color(col,a),stroke);

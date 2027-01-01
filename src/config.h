@@ -10,7 +10,9 @@ inline constexpr PCWSTR widgetGlyphs[]={L"",L"\uE7F4",L"\uE917",L"\uE9E9",L"\uE7
 inline bool editingBars=false;
 inline bool listed(int id){return id!=WPower&&id!=WCPU&&id!=WRAM;}
 struct Preferences {
- int mode[WCount]{};
+ int mode[WCount]{},widgetStyle[WCount]{},widgetColor[WCount]{},widgetSpace[WCount]{},widgetRound[WCount]{};
+ int mosaicMode=0,mosaicShare=55,mosaicGap=12;
+ bool freeDrag=true;
  int placement[WCount]={0,1,2,3,3,1,0,0,0};
  int order[WCount]={0,WDesks,WApps,WMusic,WClock,WStats,WLang,WTray,WQuick,WPower,WPrefs,WAdd,WCalendar,WTodos,WNotes,WFocus,WStopwatch,WVolume,WBattery,WUTC,WDownloads,WFiles,WCalculator,WCountdown,WCPU,WRAM,WDisk,WNetwork,WDay,WTheme,WFind,WBlue,WAudio,WWifi,WUptime,WLocks};
  int skin=0,powerLook=0,darkChoice=0,lightChoice=2;
@@ -85,6 +87,10 @@ inline Theme builtIn(int index){
   t.name=names[index];
  }
  return t;
+}
+inline unsigned widgetTone(int i,unsigned accent){
+ constexpr unsigned colors[]={0,0x9284fc,0x49b8ff,0x42d6ac,0xf5c05a,0xff8676,0xf57bb7};
+ return i>0&&i<7?colors[i]:accent;
 }
 inline Theme palette(){auto t=builtIn(prefs.theme);return prefs.customTheme?CustomTheme::apply(t):t;}
 inline bool lightTheme(){return palette().light;}
@@ -170,6 +176,12 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
  p.accentClock=shape(L"AccentClock",p.accentClock,0,1)!=0;
  p.numbers=shape(L"DeskNumbers",p.numbers,0,1)!=0;
  p.timeOnly=field(L"ClockTimeOnly",p.timeOnly,0,1)!=0;
+ if(!slot){
+  p.mosaicMode=field(L"MosaicMode",p.mosaicMode,0,2);
+  p.mosaicShare=field(L"MosaicShare",p.mosaicShare,40,70,5);
+  p.mosaicGap=field(L"MosaicGap",p.mosaicGap,0,24,4);
+  p.freeDrag=field(L"MosaicFreeDrag",p.freeDrag,0,1)!=0;
+ }
  if(!slot)p.autoTile=field(L"AutoTile",p.autoTile,0,1)!=0;
  if(!slot)p.localDesktop=field(L"LocalDesktop",p.localDesktop,0,1)!=0;
  if(!slot)p.switchMode=field(L"SwitchMode",p.switchMode,0,2);
@@ -178,6 +190,12 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
  if(!slot)p.stock=field(L"ShowWindowsTaskbar",p.stock,0,1)!=0;
  bool seen[WCount]={},valid=true;
  for(int i=1;i<WCount;i++){
+  // One optional value per widget keeps older profile slots readable.
+  auto keyName=L"Decor"+std::to_wstring(i);
+  if(!slot||save||GetPrivateProfileIntW(key.c_str(),keyName.c_str(),-1,settingsPath.c_str())!=-1){
+   int v=field(keyName.c_str(),p.widgetStyle[i]+5*(p.widgetColor[i]+7*(p.widgetSpace[i]+4*p.widgetRound[i])),0,419);
+   p.widgetStyle[i]=v%5;p.widgetColor[i]=v/5%7;p.widgetSpace[i]=v/35%4;p.widgetRound[i]=v/140;
+  }
   p.mode[i]=field((L"Mode"+std::to_wstring(i)).c_str(),p.mode[i],0,2);
   p.placement[i]=field((L"Widget"+std::to_wstring(i)).c_str(),p.placement[i],0,3);
   auto& j=p.order[i];j=field((L"Order"+std::to_wstring(i)).c_str(),j,1,WCount-1);
@@ -196,4 +214,3 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
  return ok;
 }
 void applyPreferences();
-

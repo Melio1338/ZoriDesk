@@ -271,13 +271,14 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_PAINT&&h==wnd){
   PAINTSTRUCT ps;BeginPaint(h,&ps);auto t=palette();
   if(pos>=0&&pos<int(list.size())&&c.begin(h,t.card)){
+   c.surface(rect(0,0,c.w,c.h),skinRadius(21),t.accent,.09f);
    int start=firstSlot();
    for(int j=0;j<int(list.size());j++)if(j<start||j>=start+slots)release(list[j]);
    for(int i=0;i<slots;i++){
     float x=originX()+i*pitch;auto& v=list[start+i];auto& a=v.app;
     Box b=rect(x,15,pitch-8,182);bool selected=start+i==pos;
     c.fill(b,skinRadius(18),selected?t.accent:t.ink,selected?.16f:.04f);
-    if(selected)c.line(b,skinRadius(18),t.accent,2);
+    if(selected){c.line(b,skinRadius(18),t.accent,2);c.fill(rect(x+pitch*.5f-22,190,36,3),2,t.accent);}
     if(!preview(v,x))drawIcon(a,rect(x+(pitch-62)/2,54,54,54),int(54*c.s),&c);
     drawIcon(a,rect(x+12,155,26,26),int(26*c.s),&c);
     float textWidth=pitch>=120?pitch-100:max(1.f,pitch-65);

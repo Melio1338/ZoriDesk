@@ -217,9 +217,9 @@ int dropGroup(const Slots& layout,float x,float width){
  }
  return x<width/3?1:x<width*2/3?2:3;
 }
-void topBar(Canvas& c,int hot,Panel* p=nullptr){
- auto colors=palette();float y=top*.5f;
- int n=visibleDots();Slots layout(c.w);
+void topBar(Canvas& c,int hot,Panel* p=nullptr,int only=0){
+ auto baseColors=palette();auto colors=baseColors;float y=top*.5f;
+ int n=visibleDots();Slots layout(c.w,only);
  if(p&&!p->layered)shapePanel(*p,layout);
  else for(int k=0;k<layout.count;k++)c.fill(layout.islands[k],stripRadius(),stripColor());
  if(layout.fallback)c.glyph(L"\uE713",rect(c.w/2-22,0,44,float(top)),16,colors.ink);
@@ -244,16 +244,21 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
   auto b=layout.b[i];float len=width(b);if(len<1)continue;
   float center=b.left+len*.5f;
   auto a=p?p->glow[i]:(hot==i?1.f:0.f);
+  colors=baseColors;
+  int deco=prefs.widgetStyle[i];
+  colors.accent=widgetTone(prefs.widgetColor[i],colors.accent);
   int mode=prefs.mode[i];
   bool decorate=i!=WClock&&i!=WStats&&i!=WMusic&&i!=WNetwork&&i!=WCountdown&&i!=WDesks&&
     i!=WCalendar&&i!=WTodos&&i!=WFocus&&i!=WStopwatch&&i!=WVolume&&i!=WBattery&&i!=WDay&&i!=WDisk&&i!=WUptime&&i!=WLocks;
-  bool marked=(i==WClock&&prefs.accentClock)||(decorate&&mode==2);
+  bool marked=deco?deco==4:(i==WClock&&prefs.accentClock)||(decorate&&mode==2);
   auto ink=marked?accentInk(colors.accent):colors.ink;
-  float radius=prefs.style?stripRadius():y-3;
+  if(!marked&&prefs.widgetColor[i]&&!lightTheme())ink=colors.accent;
+  float radius=prefs.widgetRound[i]==1?4.f:prefs.widgetRound[i]==2?y-3:prefs.style?stripRadius():y-3;
   Box targetBox=rect(b.left+2,3,max(1.f,len-4),float(top-6));
   if(editingBars&&p)c.line(targetBox,radius,p->movingWidget==i?colors.accent:colors.sub,p->movingWidget==i?2.f:.6f);
   if(marked)c.fill(targetBox,radius,colors.accent);
-  if(decorate&&mode==1)c.line(targetBox,radius,colors.accent,1);
+  if(deco==3)c.fill(targetBox,radius,colors.accent,.17f);
+  if(deco==2||(!deco&&decorate&&mode==1))c.line(targetBox,radius,colors.accent,1);
   if(a>0)c.fill(targetBox,radius,ink,.15f*a);
   switch(i){
    case WUptime:{
@@ -370,7 +375,7 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr){
      c.rt->FillEllipse(D2D1::Ellipse({center+dx*5.5f,y+dy*5.5f},1.7f,1.7f),c.color(ink));
     break;
    case WClock:{
-    if(len<105){
+    if(len<105||mode!=0||prefs.timeOnly){
      SYSTEMTIME dt{};GetLocalTime(&dt);wchar_t s[32]{};
      if(mode==2&&len>=88)swprintf_s(s,L"%02d.%02d  %02d:%02d",dt.wDay,dt.wMonth,dt.wHour,dt.wMinute);
      else swprintf_s(s,L"%02d:%02d",dt.wHour,dt.wMinute);

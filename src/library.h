@@ -96,6 +96,7 @@ void draw(int idx,Box b,float cx,float cy,float sz){
  auto label=folder?folders[-1-idx]:apps[idx].name;
  if(folder){
   c.fill(rect(cx-sz/2,cy-sz/2,sz,sz),skinRadius(sz*.27f),t.card);
+  c.surface(rect(cx-sz/2,cy-sz/2,sz,sz),skinRadius(sz*.27f),t.accent,.22f);
   int j=0;
   for(int id=0;id<int(apps.size())&&j<4;id++){
    auto f=index.find(apps[id].id);if(f==index.end()||f->second.folder!=label)continue;

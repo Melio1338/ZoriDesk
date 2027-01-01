@@ -196,6 +196,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
  case WM_PAINT:{
   PAINTSTRUCT ps;BeginPaint(h,&ps);auto t=palette();
   if(canvas.begin(h,t.dash)){
+   canvas.surface(rect(0,0,canvas.w,canvas.h),15,t.accent,.13f);
    float s=canvas.s,unit=span/s;
    for(int i=0;i<columns;i++){
     auto& v=items[offset+i];float x=padPx/s+i*unit;

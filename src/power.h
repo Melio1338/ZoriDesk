@@ -108,6 +108,7 @@ inline bool enabled(int i){
 inline void paint(){
  auto t=palette();auto& c=view;
  if(!c.begin(window,powerDesign()==5?t.back:t.card,powerDesign()==5)){rendering=false;return;}
+ if(powerDesign()!=5)c.surface(rect(0,0,c.w,c.h),skinRadius(25),t.accent,.1f);
  unsigned alert=t.light?0xb12131:0xff9292;
  auto ring=[&](int i,Box b,float radius){
   if(i==focus)c.line(pad(b,-3),radius+3,t.accent,2.f);
@@ -148,7 +149,7 @@ inline void paint(){
     auto tone=primary(i);bool hot=active==i;
     b.top+=shift*2;b.bottom+=shift*2;
     float cy=b.top+height(b)*.40f;
-    c.fill(b,24,t.card);c.fill(b,24,tone,hot?.17f:.045f);
+    c.fill(b,24,t.card);c.surface(b,24,t.accent,hot?.18f:.08f);c.fill(b,24,tone,hot?.17f:.045f);
     if(hot)c.line(pad(b,1),23,tone,2);
     c.fill(rect(cx-34,cy-34,68,68),34,tone,hot?.23f:.1f);
     c.glyph(icons[i],rect(cx-34,cy-34,68,68),pressed==i?25:31,tone);

@@ -42,6 +42,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_PAINT){
   PAINTSTRUCT ps;BeginPaint(h,&ps);auto& c=s->c;auto t=palette();
   if(c.begin(h,t.card)){
+   c.surface(rect(0,0,c.w,c.h),skinRadius(15),t.accent,.085f);
    c.line(rect(.5f,.5f,c.w-1,c.h-1),skinRadius(15),t.chips,1);
    if(!s->heading.empty()){
     c.text(s->heading,rect(19,9,c.w-38,28),17,t.ink,true,true);
@@ -67,7 +68,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     auto& label=a[i].second;
     bool danger=label.find(ZL(L"Завершить",L"End task"))==0||label.find(ZL(L"Закрыть",L"Close"))==0||label.find(ZL(L"Выйти",L"Exit"))==0||label.find(ZL(L"Сбросить",L"Reset"))==0||label.find(ZL(L"Расформировать",L"Ungroup"))==0||label.find(ZL(L"Вернуть панель",L"Restore taskbar"))==0;
     auto fg=danger?(t.light?0xb32039:0xff9393):t.ink;
-    if(s->hot==i)c.fill(rect(7,y+1,c.w-14,34),skinRadius(9),danger?fg:t.accent,.18f);
+    if(s->hot==i){c.fill(rect(7,y+1,c.w-14,34),skinRadius(9),danger?fg:t.accent,.18f);c.fill(rect(7,y+9,3,18),2,danger?fg:t.accent);}
     c.glyph(symbolFor(label),rect(13,y,28,36),14,danger?fg:s->hot==i?t.accent:t.sub);
     auto k=label.find_first_not_of(L" ●＋");
     c.text(k==wstring::npos?label:label.substr(k),rect(49,y,c.w-62,36),14,fg,s->hot==i||label.rfind(L"●",0)==0,true);

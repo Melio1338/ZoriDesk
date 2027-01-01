@@ -24,7 +24,7 @@ int titleReads=0;bool visible=true;
 void unreg(){}
 void buildDock(){++builds;}
 wstring cachedId(HWND,DWORD,DWORD){return L"C:\\Apps\\Terminal.exe";}
-constexpr int Toggle=1;
+constexpr int Toggle=1,QuickPage=30;
 void post(int i){assert(i==Toggle);toggles++;}
 #define EnumWindows enumMock
 template<class F> void enumMock(F f,LPARAM p){f(HWND(10),p);f(HWND(20),p); }

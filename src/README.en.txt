@@ -1,8 +1,11 @@
-ZoriDesk 21 Beta · Windows 11 x64
+ZoriDesk 22 Beta · Windows 11 x64
 
 Colors now includes 24 themes, with nine new dark palettes.
-Ctrl+Alt+E opens Files. Type to filter, Ctrl+T to add a tab, Ctrl+Tab to switch,
-Ctrl+W to close. Right-click a file to copy it to another folder tab.
+Ctrl+K in Settings searches settings, widgets and themes.
+Win+A or the network and audio area opens Quick Settings.
+Select a widget name for a live preview and individual appearance controls.
+Click Auto tile for the layout, gap, main share and manual drag behavior.
+Ctrl+Alt+E, Files and Downloads open installed RustyFiles or Windows Explorer.
 Ctrl+Alt+V shows text from Windows clipboard history if enabled with Win+V.
 Ctrl+Alt+N shows local events and accessible Windows notifications. F5 refreshes.
 Settings → Shell offers Orbit and a full-screen power menu. Esc dismisses it.

@@ -152,9 +152,10 @@ bool key(WPARAM key,bool ctrl){
 void draw(Canvas& c,Box b){
  auto t=palette();float x=b.left+44,sy=b.top,space=max(20.f,width(b)-88);
  float r=skinRadius(20);
- c.fill(b,r,t.field);
+ c.fill(b,r,t.field);c.surface(b,r,t.accent,focused?.21f:.095f);
  if(focused){c.fill(pad(b,-5),r+5,t.accent,.17f);c.line(pad(b,-1),r+1,t.accent,2);}
  else if(!query.empty())c.line(b,r,t.accent,1.5f);
+
  c.glyph(L"\uE721",rect(b.left+8,sy,32,40),16,t.ink);
  hit(Search,0,b);
  if(query.empty()){

@@ -26,7 +26,7 @@
 #include <chrono>
 #include "frameclock.h"
 constexpr UINT command=WM_APP+1,ready=WM_APP+2,iconsDone=WM_APP+3,appbar=WM_APP+4;
-enum Action{Toggle=1,Show,Grid,Quit,Dismiss,Reload,Tick,Rebuild,PreferencesPage,WidgetPage,ThemePage,TrayPage,MusicPage,StylePage,PowerPage,AppearancePage,CalendarPage,TodosPage,NotesPage,FocusPage,StopwatchPage,CountdownPage,FindPage,AppIconPage,FilesPage,ClipboardPage,AlertsPage};
+enum Action{Toggle=1,Show,Grid,Quit,Dismiss,Reload,Tick,Rebuild,PreferencesPage,WidgetPage,ThemePage,TrayPage,MusicPage,StylePage,PowerPage,AppearancePage,CalendarPage,TodosPage,NotesPage,FocusPage,StopwatchPage,CountdownPage,FindPage,AppIconPage,FilesPage,ClipboardPage,AlertsPage,QuickPage};
 extern HWND prefWindow;
 void openPreferences();
 void clearDash();
@@ -429,7 +429,7 @@ void appView(float w,float h,float base){
  if(motion.apps>=1){
  for(int i=first;i<first+shown;i++,x+=rowW+16){
   Box b=rect(x,110,rowW,rowH);c.desk(b,skinRadius(9));
-  if(i==desks.active||inside(b,mx,my))c.line(pad(b,-3),11,i==desks.active?0xffffff:0x888888,2);
+  if(i==desks.active||inside(b,mx,my))c.line(pad(b,-3),11,i==desks.active?palette().accent:palette().sub,2);
   deskBadge(i,x+6,117);hit(Workspace,i,b);workspaceClose(i,b.right-20,130);
  }
  Box add=rect(x,110+rowH/2-18,36,36);plusButton(add);hit(NewDesk,desks.count(),add);
@@ -470,14 +470,14 @@ void appView(float w,float h,float base){
   Box b=rect(cx-cw*.46f,cy-ch*.45f+10,cw*.92f,ch*.90f);
   if(compact||prefs.skin>=3){
    auto t=palette();float r=skinRadius(19);
-   c.fill(b,r,t.card,prefs.skin==4?.74f:.94f);
+   c.fill(b,r,t.card,prefs.skin==4?.74f:.94f);if(prefs.skin!=4)c.surface(b,r,t.accent,.065f);
    if(prefs.skin==4)c.rt->DrawRoundedRectangle(D2D1::RoundedRect(b,r,r),c.color(t.accent,.62f),1);
    if(compact){cx=b.left+sz*.5f+14;cy=(b.top+b.bottom)*.5f;}
   }
-  if(inside(b,mx,my)||((!query.empty()||chosen!=page*capacity)&&chosen==i+page*capacity))c.fill(b,skinRadius(15),palette().accent,.24f);
+  if(inside(b,mx,my)||((!query.empty()||chosen!=page*capacity)&&chosen==i+page*capacity)){c.fill(b,skinRadius(15),palette().accent,.22f);c.line(pad(b,1),skinRadius(15),palette().accent,1.45f);}
   Library::draw(idx,b,cx,cy,sz);
  }
- for(int i=0;i<pages;i++){Box b=rect(w/2+(i-(pages-1)*.5f)*17-3,base-22,6,6);c.fill(b,3,i==page?0xffffff:0x858585);hit(Next,i,pad(b,-5));}
+ for(int i=0;i<pages;i++){Box b=rect(w/2+(i-(pages-1)*.5f)*17-3,base-22,6,6);c.fill(i==page?rect(b.left-3,b.top,12,6):b,3,i==page?palette().accent:palette().sub);hit(Next,i,pad(b,-5));}
  if(page){Box b=rect(5,h*.5f-30,45,65);c.glyph(L"\uE76B",b,21);hit(Back,page-1,b);}
  if(page+1<pages){Box b=rect(w-50,h*.5f-30,45,65);c.glyph(L"\uE76C",b,21);hit(Next,page+1,b);}
  c.rt->SetTransform(D2D1::Matrix3x2F::Identity());
@@ -540,7 +540,7 @@ void windowsView(float w,float h,float base,float t){
   bool hot=inside(pad(a,-23),mx,my)&&!dragging;
   if(t>=1&&blend<=0){
    for(int d=9;d>0;d-=3)c.fill(pad(a,-float(d)),float(d+1),0,.11f);
-   if(hot)c.line(pad(a,-2),4,0xffffff,2);
+   if(hot)c.line(pad(a,-2),6,palette().accent,2);
    if(!v.thumb){c.fill(a,5,0x323236);c.text(v.title,a);}
    hit(Task,i,pad(a,-7));
    float icon=min(37.f,ch*.20f);
@@ -549,7 +549,7 @@ void windowsView(float w,float h,float base,float t){
     Box close=rect(a.right-13,a.top-22,26,22);
     c.fill(close,11,inside(close,mx,my)?0xc4413b:0x353538);c.glyph(L"\uE711",close,11);hit(CloseTask,i,close);
     float tw=min(360.f,cw-8);
-    Box title=rect(cx-tw/2,a.bottom+4,tw,29);c.fill(title,12,0x222225,.95f);c.text(v.title,pad(title,4),13);
+    Box title=rect(cx-tw/2,a.bottom+4,tw,29);c.fill(title,12,palette().card,.97f);c.text(v.title,pad(title,4),13,palette().ink,true);
    }
   }
  }
@@ -699,6 +699,7 @@ void context(Hit b){
  }
  else if(sel>=10){if(!desks.move(h,sel-10))tip(ZL(L"Windows не разрешила перенос",L"Windows could not move the window"));tick();}
 }
+#include "fileprovider.h"
 #include "actions.h"
 void click(Hit b){
  if(b.k!=Search&&b.k!=Clear)Finder::stop();
@@ -1084,6 +1085,13 @@ LRESULT CALLBACK keys(int n,WPARAM w,LPARAM l){
   static bool cycling=false,tabDown=false,winTab=false,escDown=false;
    if(e->vkCode==VK_ESCAPE&&escDown){if(up)escDown=false;return 1;}
    auto held=[](int vk){return (GetAsyncKeyState(vk)&0x8000)!=0;};
+   static bool quickDown=false;
+   if(e->vkCode=='A'){
+    if(quickDown){if(up)quickDown=false;return 1;}
+    if(!up&&winHeld&&held(winHeld)&&!held(VK_CONTROL)&&!held(VK_SHIFT)&&!held(VK_MENU)&&!menuActive){
+     tap=winHeld;quickDown=winTab=true;post(QuickPage);return 1;
+    }
+   }
    static bool desktopDown=false;
    if(e->vkCode=='D'){
     if(desktopDown){if(up)desktopDown=false;return 1;}
@@ -1273,12 +1281,15 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   else if(w==Dismiss)hide();
   else if(w==Grid||w==Toggle||w==Show)show(w==Grid);
   else if(w>=CalendarPage&&w<=CountdownPage){hide(false);dismissQuick();Player::dismiss();Productivity::show(int(w-CalendarPage),l);}
-  else if(w>=FilesPage&&w<=AlertsPage){hide(false);dismissQuick();Player::dismiss();Hub::open(int(w-FilesPage));}
+  else if(w>=FilesPage&&w<=AlertsPage){hide(false);dismissQuick();Player::dismiss();if(w==FilesPage){
+   if(!FileProvider::open())ShellExecuteW(nullptr,L"open",L"shell:MyComputerFolder",nullptr,nullptr,SW_SHOWNORMAL);
+  }else Hub::open(int(w-FilesPage));}
   else if(w==AppIconPage){
    hide(false);Launcher::choose(control,Resident::c);
    if(Resident::wnd)InvalidateRect(Resident::wnd,nullptr,FALSE);
   }
   else if(w==FindPage){if(!opened||motion.closing())show(true);else if(!grid)switchGrid(true);Finder::focus();}
+  else if(w==QuickPage){hide(false);Player::dismiss();quick();}
   else if(w==PowerPage){hide(false);dismissQuick();Player::dismiss();ZoriDeskPower::show();}
   else if(w==PreferencesPage||w==WidgetPage||w==ThemePage||w==StylePage||w==AppearancePage){
    hide(false);dismissQuick();Player::dismiss();
@@ -1321,7 +1332,7 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   return 0;
  }
  if(m==WM_TIMER){
-  if(w==494){Hub::progress();return 0;}
+
   if(w==Mosaic::timer){KillTimer(h,w);Mosaic::update();return 0;}
   if(w==releaseAudio){KillTimer(h,w);wheelAudio.Reset();return 0;}
   if(w==Switcher::focusTimer){Switcher::verifyFocus();return 0;}

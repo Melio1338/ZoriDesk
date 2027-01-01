@@ -133,17 +133,21 @@ inline vector<Hit> hits;
 inline void paint(){
  auto t=palette();auto& c=cv;
  if(!c.begin(window,t.back))return;
+ c.surface(rect(0,0,c.w,c.h),skinRadius(22),t.accent,.13f);
+ c.fill(rect(15,53,390,46),skinRadius(15),t.card);
  hits.clear();
  auto button=[&](int id,Box b,const wstring& text,bool on=false,PCWSTR icon=nullptr){
   hits.push_back({b,id});auto fg=on?accentInk(t.accent):t.ink;
-  c.fill(b,skinRadius(12),on?t.accent:t.chips);
+  c.fill(b,skinRadius(12),on?t.accent:t.chips,(id>=0&&id<6&&!on)?.14f:1.f);
   if(hot==id)c.fill(b,skinRadius(12),fg,down==id?.19f:.09f);
   if(icon)c.glyph(icon,b,16,fg);else c.text(text,b,14,fg,true);
  };
- c.text(titles[page],rect(23,12,290,36),20,t.ink,true,true);
+ c.fill(rect(19,13,34,34),12,t.accent,.16f);
+ c.glyph(icons[page],rect(19,13,34,34),17,t.ink);
+ c.text(titles[page],rect(65,12,290,36),19,t.ink,true,true);
  button(6,rect(365,13,32,32),L"",false,L"\uE711");
  for(int i=0;i<6;i++)button(i,rect(20+64.f*i,58,60,36),L"",i==page,icons[i]);
- c.fill(rect(16,108,388,304),skinRadius(18),t.card);
+ c.fill(rect(16,108,388,304),skinRadius(18),t.card);c.surface(rect(16,108,388,304),skinRadius(18),t.accent,.065f);
  if(page==0){
   SYSTEMTIME now{};GetLocalTime(&now);
   int y=month/12,m=month%12+1;

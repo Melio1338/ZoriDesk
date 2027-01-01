@@ -32,7 +32,8 @@ struct Canvas {
  ComPtr<ID2D1RenderTarget> rt;
  ComPtr<ID2D1SolidColorBrush> brush;
  // Two optional gradients per target, invalidated on palette changes.
- ComPtr<ID2D1LinearGradientBrush> dockBrush[2];
+ ComPtr<ID2D1LinearGradientBrush> dockBrush[2],sheen;
+ unsigned sheenKey=0;
  int dockKey[2]={-1,-1};
  unsigned dockRevision[2]{};
  ComPtr<ID2D1Bitmap> paper,blurred;
@@ -53,7 +54,7 @@ struct Canvas {
  map<wstring,ComPtr<ID2D1Bitmap>> images;
  float w=0,h=0,s=1;
  void clearImages(){frame.release();blurred.Reset();images.clear();}
- void release(){for(auto& b:dockBrush)b.Reset();clearImages();paperBrush.Reset();paper.Reset();brush.Reset();rt.Reset();gpu=false;}
+ void release(){sheen.Reset();for(auto& b:dockBrush)b.Reset();clearImages();paperBrush.Reset();paper.Reset();brush.Reset();rt.Reset();gpu=false;}
  bool begin(HWND win,unsigned bg,bool accelerated=false){
   RECT r;GetClientRect(win,&r);s=GetDpiForWindow(win)/96.f;w=r.right/s;h=r.bottom/s;
   auto size=D2D1::SizeU(r.right,r.bottom);
@@ -81,6 +82,19 @@ struct Canvas {
  void end(){if(FAILED(rt->EndDraw()))release();}
  ID2D1Brush* color(unsigned c,float a=1){brush->SetColor(D2D1::ColorF(c,a));return brush.Get();}
  void fill(Box b,float rad,unsigned c,float a=1){rt->FillRoundedRectangle(D2D1::RoundedRect(b,rad,rad),color(c,a));}
+ void surface(Box b,float r,unsigned hue,float opacity=.12f){
+  if(!rt||width(b)<=1||height(b)<=1)return;
+  if(!sheen||sheenKey!=hue){
+   sheen.Reset();sheenKey=hue;
+   D2D1_GRADIENT_STOP stops[]={{0,D2D1::ColorF(hue,1.f)},{.6f,D2D1::ColorF(hue,.16f)},{1,D2D1::ColorF(hue,0.f)}};
+   ComPtr<ID2D1GradientStopCollection> gs;
+   if(FAILED(rt->CreateGradientStopCollection(stops,3,&gs))||
+      FAILED(rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0,0},{1,1}),gs.Get(),&sheen)))return;
+  }
+  sheen->SetStartPoint({b.left,b.top});sheen->SetEndPoint({b.right,b.bottom});sheen->SetOpacity(opacity);
+  rt->FillRoundedRectangle(D2D1::RoundedRect(b,r,r),sheen.Get());
+  rt->DrawRoundedRectangle(D2D1::RoundedRect(pad(b,.55f),r,r),color(hue,opacity*.82f),1);
+ }
  void line(Box b,float rad,unsigned c,float sw=1){rt->DrawRoundedRectangle(D2D1::RoundedRect(b,rad,rad),color(c),sw);}
  void text(const wstring& str,Box b,int size=14,unsigned c=0xffffff,bool bold=false,bool left=false,bool sym=false){
   auto& fmt=formats[size*8+bold*4+left*2+sym];

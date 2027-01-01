@@ -5,9 +5,9 @@
 namespace Switcher { int pressEpoch; bool nativeMode; constexpr int msg=1; }
 namespace DisplayDesktop { bool enabled=true; constexpr int msg=2; }
 bool menuActive=false,down[256]{};
-int Toggle=1,overview=0,requests=0,masked=0;
+int Toggle=1,QuickPage=30,quick=0,overview=0,requests=0,masked=0;
 HWND control{};
-void post(int){++overview;}
+void post(int action){if(action==QuickPage)++quick;else ++overview;}
 #undef PostMessage
 #define SetTimer(...) (0)
 #define CallNextHookEx(...) (0)
@@ -35,6 +35,8 @@ int main(){
   key(win);assert(!key('D'));key('D',true);key(win,true);
   DisplayDesktop::enabled=true;
   assert(requests==1&&overview==1);
+  quick=0;key(win);assert(key('A'));assert(key('A'));key('A',true);key(win,true);
+  assert(quick==1&&overview==1);
  }
  puts("PASS: Win+D hook, both Win keys, autorepeat, modifiers, native mode and overview");
 }

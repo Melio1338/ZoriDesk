@@ -113,7 +113,7 @@ void showWidget(int id,HWND source){
   case WQuick:{
    float d=(cursor.x-at.x)/scale;
    if(width(slot)>70&&d>12)post(PowerPage);
-   else if(width(slot)>70&&d< -12)systemPanel(WNetwork,at);
+
    else quick();break;
   }
   case WVolume:quick();break;
@@ -121,7 +121,7 @@ void showWidget(int id,HWND source){
   case WDownloads:{
    PWSTR path=nullptr;
    if(SUCCEEDED(SHGetKnownFolderPath(id==WDownloads?FOLDERID_Downloads:FOLDERID_Profile,0,nullptr,&path))){
-    ShellExecuteW(nullptr,L"open",path,nullptr,nullptr,SW_SHOW);CoTaskMemFree(path);
+    if(!FileProvider::open(path))ShellExecuteW(nullptr,L"open",path,nullptr,nullptr,SW_SHOW);CoTaskMemFree(path);
    }
    break;
   }
