@@ -7,7 +7,7 @@ PCWSTR icons[]={L"\uE713",L"\uE7F4",L"\uECA5",L"\uE790",L"\uE771",L"\uE8A9",L"\u
 cv.fill(rect(-212,17,32,32),10,p.accent);
 cv.text(L"Z",rect(-212,16,32,32),21,accentInk(p.accent),true);
 cv.text(L"ZoriDesk",rect(-170,12,120,40),19,p.fg,true,true);
-cv.text(L"β 22",rect(-61,15,48,36),12,p.sub);
+cv.text(L"β 22.1",rect(-61,15,48,36),12,p.sub);
 Box searchBox=rect(-214,65,200,35);
 cv.fill(searchBox,9,p.bg);
 if(add(searchBox,SearchSettings,0,0)||searching)cv.line(searchBox,9,p.accent,1.3f);

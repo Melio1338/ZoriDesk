@@ -52,46 +52,57 @@ cv.text(ZL(L"Меню питания",L"Power menu"),rect(26,360,260,34),17,p.fg
 Box preview=rect(406,361,188,32);
 if(add(preview,PreviewPower,0,3))cv.fill(preview,10,p.fg,.09f);
 cv.text(ZL(L"Открыть меню  ›",L"Open menu  ›"),preview,14,p.fg,true);ring(preview,3);
-PCWSTR powerLabels[]={ZL(L"По стилю",L"Match style"),ZL(L"Круги",L"Circles"),ZL(L"Плитки",L"Tiles"),ZL(L"Список",L"List"),ZL(L"Лента",L"Ribbon"),ZL(L"Фокус",L"Focus"),ZL(L"Экран",L"Full")};
-D2D1_MATRIX_3X2_F baseTransform{};cv.rt->GetTransform(&baseTransform);
+PCWSTR powerLabels[]={ZL(L"По стилю",L"Auto"),ZL(L"Круги",L"Circles"),ZL(L"Плитки",L"Tiles"),ZL(L"Список",L"List"),ZL(L"Лента",L"Ribbon"),ZL(L"Фокус",L"Focus"),ZL(L"Экран",L"Full")};
+// Use the settings canvas' uniform DPI scale for text and geometry alike.
+constexpr float gap=6.f,cardWidth=(572.f-6*gap)/7;
 for(int k=0;k<7;k++){
- float x=24+k*96.f;Box tile=rect(x,405,92,106);
- cv.rt->SetTransform(baseTransform);
- tile.left=24+k*82.f;tile.right=tile.left+78;
- selectedCard(tile,PowerLook,k,2,prefs.powerLook==k);
- cv.rt->SetTransform(D2D1::Matrix3x2F::Scale(.85f,1.f,D2D1::Point2F(24,0))*baseTransform);
- int mode=k?k-1:prefs.skin==5?5:prefs.skin==2||prefs.skin==4?2:prefs.skin==3?1:0;
- if(mode==5){
-  cv.fill(rect(x+9,421,74,47),6,p.sky);
-  for(int j=0;j<4;j++)cv.fill(rect(x+13+j*17,437,14,19),4,j==3?p.fg:p.card);
-  cv.fill(rect(x+37,426,18,5),2,p.bg);
- }
- if(mode==4){
-  cv.fill(rect(x+10,425,31,42),7,p.accent,.15f);
-  cv.fill(rect(x+16,432,19,19),10,p.accent,.4f);
-  cv.fill(rect(x+21,437,9,9),5,p.accent);
-  cv.fill(rect(x+17,457,17,3),2,p.sub);
+ Box tile=rect(24+k*(cardWidth+gap),407,cardWidth,90);
+ bool selected=prefs.powerLook==k;
+ selectedCard(tile,PowerLook,k,2,selected);
+ float cx=(tile.left+tile.right)*.5f,cy=tile.top+32;
+ auto dot=[&](float x,float y,float radius,unsigned color){
+  cv.rt->FillEllipse(D2D1::Ellipse({cx+x,cy+y},radius,radius),cv.color(color));
+ };
+ auto block=[&](float x,float y,float w,float h,float r,unsigned color){
+  cv.fill(rect(cx+x,cy+y,w,h),r,color);
+ };
+ if(k==0){
+  cv.glyph(L"\uE790",rect(cx-20,cy-20,40,40),24,p.accent);
+ }else if(k==5){
+  block(-29,-18,24,36,6,p.chips);
+  dot(-17,-5,7,p.accent);
+  dot(-17,-5,3,accentInk(p.accent));
+  block(-24,8,14,2,1,p.sub);
+ }else if(k==6){
+  block(-30,-19,60,38,5,p.sky);
+  block(-7,-15,14,3,1,p.bg);
  }
  for(int i=0;i<4;i++){
-  if(mode==0)cv.fill(rect(x+11+18.f*i,438,15,15),8,i==3?p.accent:p.sub);
-  if(mode==1)cv.fill(rect(x+11+(i%2)*37.f,425+(i/2)*23.f,33,19),5,i==3?p.accent:p.chips);
-  if(mode==2){float y=425+i*11.f;cv.fill(rect(x+11,y,70,9),3,p.chips);cv.fill(rect(x+15,y+2,5,5),2,i==3?p.accent:p.sub);cv.fill(rect(x+25,y+3,37,2),1,p.sub);}
-  if(mode==3){
-   float xx=x+10+19.f*i;
-   cv.fill(rect(xx,426,15,40),6,i==1?p.accent:p.chips);
-   auto ink=i==1?accentInk(p.accent):p.sub;
-   cv.fill(rect(xx+3,433,9,9),5,ink);
-   cv.fill(rect(xx+3,448,9,2),1,ink);
-   cv.fill(rect(xx+5,459,5,2),1,ink);
-  }
-  if(mode==4){
-   float y=425+i*11.f;
-   cv.fill(rect(x+44,y,38,9),3,i==1?p.accent:p.chips);
-   auto ink=i==1?accentInk(p.accent):p.sub;
-   cv.fill(rect(x+47,y+2,5,5),3,ink);
-   cv.fill(rect(x+55,y+3,20,2),1,ink);
+  float y=-18+i*10.f;
+  unsigned tone=i==3?p.accent:p.sub;
+  switch(k){
+   case 1:dot((i-1.5f)*15,0,6,i==3?p.accent:p.sub);break;
+   case 2:block(-28+30.f*(i%2),-17+19.f*(i/2),26,15,4,tone);break;
+   case 3:
+    block(-28,y,56,7,3,p.chips);
+    dot(-22,y+3.5f,1.8f,i==3?p.accent:p.sub);
+    block(-16,y+2.5f,32,2,1,p.sub);break;
+   case 4:{
+    float x=(i-1.5f)*15;
+    auto ink=i==1?accentInk(p.accent):p.sub;
+    block(x-6,-17,12,34,5,i==1?p.accent:p.chips);
+    dot(x,-7,3.5f,ink);
+    block(x-3,2,6,2,1,ink);
+    block(x-2,10,4,2,1,ink);break;
+   }
+   case 5:{
+    auto ink=i==1?accentInk(p.accent):p.sub;
+    block(-2,y,31,7,3,i==1?p.accent:p.chips);
+    dot(3,y+3.5f,1.7f,ink);
+    block(8,y+2.5f,15,2,1,ink);break;
+   }
+   case 6:block(-25+i*13.f,-6,11,17,3,i==3?p.fg:p.card);break;
   }
  }
- cv.text(powerLabels[k],rect(x+2,475,88,26),13,p.fg,prefs.powerLook==k);
- cv.rt->SetTransform(baseTransform);
+ cv.text(powerLabels[k],rect(tile.left+2,tile.top+56,cardWidth-4,24),13,p.fg,selected);
 }

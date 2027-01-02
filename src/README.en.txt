@@ -1,4 +1,7 @@
-ZoriDesk 22 Beta · Windows 11 x64
+ZoriDesk 22.1 Beta · Windows 11 x64
+
+Power menu previews are more compact. Tray errors no longer reveal the Windows taskbar.
+Right-click the top bar to show the Windows taskbar for 15 seconds or hide it early.
 
 Colors now includes 24 themes, with nine new dark palettes.
 Ctrl+K in Settings searches settings, widgets and themes.

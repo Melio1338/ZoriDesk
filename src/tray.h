@@ -46,6 +46,7 @@ void applyPreferences(){
  DisplayDesktop::enabled.store(prefs.localDesktop);
  Switcher::nativeMode.store(prefs.switchMode==2);
  bool sizeChanged=top!=prefs.panel||allocatedMargin!=stripMargin();top=prefs.panel;
+ if(prefs.stock&&trayPeek)endTaskbarPeek();
  static bool wasStock=false;
  if(prefs.stock!=wasStock||!prefs.stock){stockBars(prefs.stock);wasStock=prefs.stock;}
  else if(prefs.stock)stockBars(true);

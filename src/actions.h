@@ -4,8 +4,21 @@ void stockBars(bool);
 bool trayPeek=false;
 HANDLE trayWorker=nullptr;
 constexpr UINT_PTR peekTimer=72,trayTimer=73;
+void endTaskbarPeek(){
+ KillTimer(control,peekTimer);trayPeek=false;stockBars(false);Resident::refresh(true);
+}
 void peekTaskbar(){
- trayPeek=true;Resident::refresh(false);stockBars(true);SetTimer(control,peekTimer,15000,nullptr);
+ if(trayPeek){endTaskbarPeek();return;}
+ if(prefs.stock||!SetTimer(control,peekTimer,15000,nullptr))return;
+ trayPeek=true;Resident::refresh(false);stockBars(true);
+}
+void trayUnavailable(){
+ if(!exiting)tip(ZL(L"Трей недоступен. ПКМ по верхней панели → Показать панель Windows на 15 с",
+                    L"Tray unavailable. Right-click the top bar → Show Windows taskbar for 15 s"));
+}
+void scheduleTrayPoll(){
+ if(SetTimer(control,trayTimer,100,nullptr))return;
+ CloseHandle(trayWorker);trayWorker=nullptr;trayUnavailable();
 }
 void requestTray(POINT at){
  if(trayWorker)return;
@@ -13,17 +26,17 @@ void requestTray(POINT at){
  wstring cmd=L"\""+wstring(exe)+L"\" --native-tray "+to_wstring(at.x)+L" "+to_wstring(at.y);
  STARTUPINFO si{sizeof si};PROCESS_INFORMATION pi{};
  if(!CreateProcessW(exe,cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)){
-  peekTaskbar();return;
+  trayUnavailable();return;
  }
- CloseHandle(pi.hThread);trayWorker=pi.hProcess;SetTimer(control,trayTimer,100,nullptr);
+ CloseHandle(pi.hThread);trayWorker=pi.hProcess;scheduleTrayPoll();
 }
 void pollTray(){
  if(!trayWorker)return;
  DWORD code=0;
  GetExitCodeProcess(trayWorker,&code);
- if(code==STILL_ACTIVE){SetTimer(control,trayTimer,100,nullptr);return;}
+ if(code==STILL_ACTIVE){scheduleTrayPoll();return;}
  CloseHandle(trayWorker);trayWorker=nullptr;
- if(code!=0&&code!=6)peekTaskbar();
+ if(code!=0&&code!=6)trayUnavailable();
 }
 void applyPreferences();
 // Read transient details only on demand. Device administration remains in Windows.

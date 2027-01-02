@@ -701,6 +701,7 @@ void context(Hit b){
 }
 #include "fileprovider.h"
 #include "actions.h"
+#include "stockbar.h"
 void click(Hit b){
  if(b.k!=Search&&b.k!=Clear)Finder::stop();
  switch(b.k){
@@ -1048,7 +1049,7 @@ LRESULT CALLBACK panelProc(HWND h,UINT m,WPARAM w,LPARAM l){
   desks.refresh();for(int i=0;i<desks.count();i++)opts.push_back({100+i,(i==desks.active?L"●   ":L"     ")+wstring(ZL(L"Рабочий стол ",L"Desktop "))+to_wstring(i+1)});
   opts.push_back({17,ZL(L"Свернуть / вернуть окна здесь",L"Show / restore desktop here")});
   opts.push_back({3,ZL(L"＋  Новый рабочий стол",L"＋  New desktop")});
-  opts.push_back({0,L""});opts.push_back({11,ZL(L"Заблокировать экран",L"Lock screen")});opts.push_back({12,ZL(L"Питание…",L"Power…")});opts.push_back({9,ZL(L"Показать панель Windows на 15 с",L"Show Windows taskbar for 15 s")});opts.push_back({4,ZL(L"Параметры Windows",L"Windows Settings")});opts.push_back({5,ZL(L"Вернуть панель Windows и выйти",L"Restore Windows taskbar and exit")});
+  opts.push_back({0,L""});opts.push_back({11,ZL(L"Заблокировать экран",L"Lock screen")});opts.push_back({12,ZL(L"Питание…",L"Power…")});if(!prefs.stock&&guardStarted)opts.push_back({9,trayPeek?ZL(L"Скрыть панель Windows сейчас",L"Hide Windows taskbar now"):ZL(L"Показать панель Windows на 15 с",L"Show Windows taskbar for 15 s")});opts.push_back({4,ZL(L"Параметры Windows",L"Windows Settings")});opts.push_back({5,ZL(L"Вернуть панель Windows и выйти",L"Restore Windows taskbar and exit")});
   int s=menu(h,opts,pt);if(s==17)PostMessage(control,DisplayDesktop::msg,reinterpret_cast<WPARAM>(MonitorFromPoint(pt,MONITOR_DEFAULTTONULL)),0);else if(s==16){editingBars=!editingBars;syncPanels();if(prefWindow)InvalidateRect(prefWindow,nullptr,FALSE);}else if(s==1)post(Show);else if(s==2)post(Grid);else if(s==3)go(desks.count());else if(s>=100)go(s-100);else if(s==4)ShellExecute(nullptr,L"open",L"ms-settings:",NULL,NULL,SW_SHOW);else if(s==5)post(Quit);else if(s==6)post(PreferencesPage);else if(s==7)post(WidgetPage);else if(s==8)post(ThemePage);else if(s==9)peekTaskbar();
   else if(s==10){prefs.resident=!prefs.resident;applyPreferences();Resident::refresh(true);}
   else if(s==11)LockWorkStation();
@@ -1176,25 +1177,6 @@ namespace WinTap {
   CloseHandle(shutdown);shutdown=nullptr;
  }
 }
-bool isStockBar(HWND h){
- wchar_t cls[64]{};
- if(!GetClassNameW(h,cls,64))return false;
- return !_wcsicmp(cls,L"Shell_TrayWnd")||!_wcsicmp(cls,L"Shell_SecondaryTrayWnd");
-}
-vector<HWND> stock;
-bool guardStarted=false;
-void stockBars(bool restore){
- if(!guardStarted||preview||(!restore&&(prefs.stock||trayPeek)))return;
- stock.erase(remove_if(stock.begin(),stock.end(),[](HWND h){return !isStockBar(h);}),stock.end());
- if(restore){for(HWND h:stock)ShowWindowAsync(h,SW_SHOWNOACTIVATE);stock.clear();return;}
- for(auto cls:{L"Shell_TrayWnd",L"Shell_SecondaryTrayWnd"}){
-  HWND h=nullptr;while((h=FindWindowEx(nullptr,h,cls,nullptr))){
-   if(!IsWindowVisible(h))continue;
-   if(find(stock.begin(),stock.end(),h)==stock.end())stock.push_back(h);
-   ShowWindowAsync(h,SW_HIDE);
-  }
- }
-}
 int watch(DWORD pid){
  HANDLE parent=OpenProcess(SYNCHRONIZE,FALSE,pid);if(!parent)return 1;
  vector<HWND> restore;
@@ -1203,7 +1185,15 @@ int watch(DWORD pid){
  }
  HANDLE ev=OpenEvent(EVENT_MODIFY_STATE,FALSE,(L"Local\\ZoriDeskReady"+to_wstring(pid)).c_str());if(ev){SetEvent(ev);CloseHandle(ev);}
  WaitForSingleObject(parent,INFINITE);CloseHandle(parent);
- for(HWND h:restore)if(isStockBar(h)&&!IsWindowVisible(h))ShowWindowAsync(h,SW_SHOWNOACTIVATE);
+ for(auto cls:{L"Shell_TrayWnd",L"Shell_SecondaryTrayWnd"}){
+  HWND h=nullptr;while((h=FindWindowEx(nullptr,h,cls,nullptr))){
+   auto owner=GetPropW(h,stockOwner);
+   if(owner&&owner!=stockToken(pid))continue;
+   if(owner)RemovePropW(h,stockOwner);
+   if((owner||find(restore.begin(),restore.end(),h)!=restore.end())&&!IsWindowVisible(h))
+    ShowWindowAsync(h,SW_SHOWNOACTIVATE);
+  }
+ }
  return 0;
 }
 bool startGuard(){
@@ -1305,7 +1295,7 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_HOTKEY&&w>=21&&w<=23){post(int(FilesPage+w-21));return 0;}
  if(m==WM_HOTKEY&&(w==3||w==4)){desks.refresh();if(desks.count()>1)go((desks.active+desks.count()+(w==3?-1:1))%desks.count(),true);return 0;}
  if(m==WM_HOTKEY){post(w==1?Quit:Toggle);return 0;}
- if(m==WM_DISPLAYCHANGE||m==explorerStarted){DisplayDesktop::history.groups.clear();Switcher::end(false);SetTimer(h,7,1100,nullptr);return 0;}
+ if(m==WM_DISPLAYCHANGE||m==explorerStarted){stockBars(false);DisplayDesktop::history.groups.clear();Switcher::end(false);SetTimer(h,7,1100,nullptr);return 0;}
  if(m==ready){
   if(loaded)return 0;
   if(menuActive||dragging||motion.duration||GetCapture()==ov){SetTimer(control,10,120,nullptr);return 0;}
@@ -1337,7 +1327,7 @@ LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
   if(w==releaseAudio){KillTimer(h,w);wheelAudio.Reset();return 0;}
   if(w==Switcher::focusTimer){Switcher::verifyFocus();return 0;}
   if(w==edgeTimer){edges();return 0;}if(w!=3)KillTimer(h,w);
-  if(w==peekTimer){trayPeek=false;stockBars(false);Resident::refresh(true);}
+  if(w==peekTimer&&trayPeek)endTaskbarPeek();
   if(w==Resident::refreshDelay&&!opened){
    if(menuActive||motion.duration)SetTimer(control,Resident::refreshDelay,350,nullptr);
    else Resident::update(true,false);
