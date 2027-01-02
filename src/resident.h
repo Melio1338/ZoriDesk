@@ -103,15 +103,11 @@ void update(bool scan,bool force){
  }
  if(scan){
   auto old=dock;auto prev=running;
+  auto oldCounts=dockCounts;int oldActive=activeDock;
   refreshWindows();
-  // Reuse the dock scan so clicking an ungrouped app doesn't enumerate the
-  // desktop again. Only extra windows need an app identity comparison.
+  // Reuse the group sizes already resolved by buildDock.
   soleWindows=running;
-  for(const auto& v:wins){
-   if(v.app.id.empty()||find(running.begin(),running.end(),v.hwnd)!=running.end())continue;
-   int index=indexOf(dock,v.app);
-   if(index>=0&&index<int(soleWindows.size()))soleWindows[index]=nullptr;
-  }
+  for(size_t i=0;i<running.size();++i)if(dockCounts[i]!=1)soleWindows[i]=nullptr;
   wins.clear();
   bool changed=old.size()!=dock.size()||!equal(old.begin(),old.end(),dock.begin(),[](auto&a,auto&b){return a.id==b.id;});
   if(changed){
@@ -121,7 +117,14 @@ void update(bool scan,bool force){
    c.clearImages();trimIcons(true);
    resetHover(wnd);
   }
-  if(!force&&!changed&&prev==running&&IsWindowVisible(wnd))return;
+  if(!changed&&oldCounts!=dockCounts){
+   auto groupChanged=[&](int i){
+    return i>=0&&i<int(dockCounts.size())&&(i>=int(oldCounts.size())||oldCounts[i]!=dockCounts[i]);
+   };
+   if(groupChanged(DockPreview::cycle.index))DockPreview::cycle.reset();
+   if(groupChanged(DockPreview::slot))DockPreview::dismiss();
+  }
+  if(!force&&!changed&&prev==running&&oldCounts==dockCounts&&oldActive==activeDock&&IsWindowVisible(wnd))return;
  }
  MONITORINFO mi{sizeof mi};GetMonitorInfo(mon,&mi);
  auto b=mi.rcMonitor;float s=GetDpiForWindow(wnd)/96.f;
@@ -227,7 +230,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
      Launcher::draw(c,x,y-lift,side);
     }else{
      drawIcon(dock[i],rect(roundf((x-side/2)*c.s)/c.s,roundf((y-side/2)*c.s)/c.s-lift,side,side),int(roundf(side*c.s)),&c);
-     if(prefs.indicators&&running[i])DockLook::mark(c,x,c.h-7,pitch,prefs.dockFinish,prefs.dockMark);
+     if(prefs.indicators&&running[i])DockLook::status(c,i,activeDock,x,y-lift,c.h-7,side,pitch);
     }
    }
     if(layered){

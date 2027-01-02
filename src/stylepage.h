@@ -83,7 +83,11 @@ if(tab==4){
  segments(5,dockRow(5,ZL(L"Скругление углов, пикс.",L"Corner radius, px"))-12,2,6,26,prefs.dockRadius,false);
  segments(6,dockRow(6,ZL(L"Между значками, пикс.",L"Icon spacing, px"))-12,12,4,28,prefs.dockPadding,false);
  dockRow(7,ZL(L"Цвет верхней панели",L"Use top panel color"));
- dockRow(8,ZL(L"Индикаторы приложений",L"Running indicators"));
+ float iy=dockRow(8,ZL(L"Индикаторы приложений",L"Running indicators"));
+ PCWSTR states[]={ZL(L"Выкл.",L"Off"),ZL(L"Метки",L"Marks"),ZL(L"С числом",L"Counts")};
+ cv.fill(rect(320,iy+3,258,34),11,p.chips);
+ int state=!prefs.indicators?0:prefs.windowCounts?2:1;
+ for(int j=0;j<3;j++)pill(rect(323+84.f*j,iy+6,84,28),Indicators,j,8,states[j],state==j);
  float y=dockRow(9,ZL(L"Форма индикатора",L"Indicator style"));
  cv.fill(rect(320,y+3,258,34),11,p.chips);
  for(int n=0;n<5;n++){

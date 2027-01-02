@@ -8,7 +8,7 @@ cv.fill(rect(-212,17,32,32),10,p.accent);
 cv.text(L"Z",rect(-212,16,32,32),21,accentInk(p.accent),true);
 cv.text(L"ZoriDesk",rect(-170,12,120,40),19,p.fg,true,true);
 cv.fill(rect(-65,22,51,22),8,p.fg,.065f);
-cv.text(L"β 22.2",rect(-65,22,51,22),11,p.sub,true);
+cv.text(L"β 22.3",rect(-65,22,51,22),11,p.sub,true);
 Box searchBox=rect(-214,62,200,35);
 cv.fill(searchBox,11,p.bg);
 bool searchHot=add(searchBox,SearchSettings,0,0);

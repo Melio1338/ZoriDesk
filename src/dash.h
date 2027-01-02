@@ -61,6 +61,7 @@ void renderDash(Canvas& c,DashLayout d,int n,float t){
  }
  if(!motion.duration)dashFx.track(hovered);
  float mix=dashFx.progress();
+ int current=dockSlotFor(previous);
  for(int i=0;i<=n;i++){
   Box area=slots[i];float center=area.left+d.step*.5f;
   float on=i==dashFx.active?mix:i==dashFx.old?1-mix:0;
@@ -79,7 +80,7 @@ void renderDash(Canvas& c,DashLayout d,int n,float t){
    Box image=rect(roundf((center-side/2)*c.s)/c.s,roundf((mid-side/2-lift)*c.s)/c.s,side,side);
    drawIcon(dock[i],image,pixels);
    if(prefs.indicators&&running[i]){
-    DockLook::mark(c,center,base+d.height-7,d.step,prefs.dockFinish,prefs.dockMark);
+    DockLook::status(c,i,current,center,mid-lift,base+d.height-7,side,d.step);
    }
   }
  }

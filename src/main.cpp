@@ -216,15 +216,32 @@ bool savePins(){
  return true;
 }
 int indexOf(const vector<App>& v,const App& a){for(int i=0;i<int(v.size());i++)if(sameApp(v[i],a))return i;return -1;}
+vector<int> dockCounts;
+vector<pair<HWND,int>> dockSlots;
+int activeDock=-1;
+int dockSlotFor(HWND h){
+ if(h)for(auto& it:dockSlots)if(it.first==h)return it.second;
+ return -1;
+}
 void buildDock(){
  auto previousDock=move(dock);
  dock=pins;
  for(auto& a:previousDock)if(indexOf(dock,a)<0&&any_of(wins.begin(),wins.end(),[&](auto& v){return sameApp(v.app,a);}))dock.push_back(a);
  running.assign(dock.size(),nullptr);
+ dockCounts.assign(dock.size(),0);
+ dockSlots.clear();
+ HWND dockForeground=GetForegroundWindow();
  for(auto &v:wins){
   if(v.app.id.empty())continue;
-  int i=indexOf(dock,v.app);if(i<0){dock.push_back(v.app);running.push_back(v.hwnd);}else if(!running[i]||v.hwnd==GetForegroundWindow())running[i]=v.hwnd;
+  int i=indexOf(dock,v.app);
+  if(i<0){
+   i=int(dock.size());dock.push_back(v.app);
+   running.push_back(nullptr);dockCounts.push_back(0);
+  }
+  if(!running[i]||v.hwnd==dockForeground)running[i]=v.hwnd;
+  ++dockCounts[i];dockSlots.emplace_back(v.hwnd,i);
  }
+ activeDock=dockSlotFor(dockForeground);
 }
 void unreg(){for(auto&v:wins)if(v.thumb){DwmUnregisterThumbnail(v.thumb);v.thumb=nullptr;}}
 // SHGetPropertyStoreForWindow + per-process queries are expensive and
@@ -1212,6 +1229,13 @@ bool startGuard(){
 UINT explorerStarted;
 LRESULT CALLBACK ctl(HWND h,UINT m,WPARAM w,LPARAM l){
  if(shellEvent&&m==shellEvent){
+  if((w==HSHELL_WINDOWACTIVATED||w==HSHELL_RUDEAPPACTIVATED)&&!opened){
+   int next=dockSlotFor(GetForegroundWindow());
+   if(next!=activeDock){
+    activeDock=next;
+    if(prefs.indicators&&Resident::wnd&&IsWindowVisible(Resident::wnd))InvalidateRect(Resident::wnd,nullptr,FALSE);
+   }
+  }
   if(w==HSHELL_WINDOWCREATED||w==HSHELL_WINDOWDESTROYED||w==HSHELL_WINDOWREPLACED){
    Mosaic::queue();idCache.erase(reinterpret_cast<HWND>(l));
    Resident::schedule();

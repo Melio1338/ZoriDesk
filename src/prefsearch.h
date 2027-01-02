@@ -28,7 +28,8 @@ inline constexpr Destination indexItems[]={
  {5,3,L"Размер значков",L"Icon size",L"иконки док dock"},
  {5,4,L"Отступ дока",L"Dock margin",L"расстояние gap"},
  {5,5,L"Скругление дока",L"Dock corners",L"радиус radius"},
- {5,9,L"Индикаторы приложений",L"App indicators",L"точки линии dots"},
+ {5,8,L"Индикаторы приложений",L"App indicators",L"счётчик счетчик число окон окна window count badges"},
+ {5,9,L"Форма индикатора",L"Indicator shape",L"точки линии dots"},
  {5,11,L"Кнопка приложений",L"App launcher",L"свой значок картинка image icon"},
  {5,12,L"Предпросмотр окон",L"Window previews",L"миниатюры thumbnails"},
  {6,4,L"Сохранённые профили",L"Saved profiles",L"резервные копии backup"},
@@ -42,13 +43,18 @@ inline bool containsSetting(PCWSTR text,const wstring& term){
 inline std::wstring searchTerm;
 inline int cursor=0;
 inline std::vector<int> matches;
+inline bool matchesTheme(int index,const std::wstring& term){
+ return containsSetting(builtIn(index,false).name,term)||containsSetting(builtIn(index,true).name,term);
+}
 inline void findSettings(){
  matches.clear();cursor=0;hover=-1;
  auto contains=[](PCWSTR text){return containsSetting(text,searchTerm);};
  for(int i=0;i<int(ARRAYSIZE(indexItems));++i){
   auto& item=indexItems[i];bool theme=false;
   if(item.page==2&&!searchTerm.empty())for(int w=1;w<WCount;w++)if(listed(w)&&contains(widgetNames[w]))theme=true;
-  if(i==2&&!searchTerm.empty())for(auto& t:themes)if(contains(t.name))theme=true;
+  if(item.page==3&&item.row==1&&!searchTerm.empty()){
+   for(int t=0;t<themeCount;t++)if(matchesTheme(t,searchTerm)){theme=true;break;}
+  }
   if(searchTerm.empty()||theme||contains(item.ru)||contains(item.en)||contains(item.tags))matches.push_back(i);
  }
  redraw();

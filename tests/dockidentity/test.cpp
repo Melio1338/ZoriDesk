@@ -36,7 +36,14 @@ void check(){
  wins={{{L"One",live},a},{{L"Two",live},b},{other,c}};
  dock={catalogApp,other};foreground=b;buildDock();
  assert(dock.size()==2&&dock[0].id==link.id&&running[0]==b&&running[1]==c);
- foreground=c;buildDock();assert(dock.size()==2&&running[0]==a);
+ assert(activeDock==0&&dockCounts==vector<int>({2,1}));
+ assert(dockSlotFor(a)==0&&dockSlotFor(b)==0&&dockSlotFor(c)==1);
+ foreground=c;buildDock();assert(dock.size()==2&&running[0]==a&&activeDock==1);
+ wins.erase(wins.begin()+1);buildDock();
+ assert(dockCounts==vector<int>({1,1})&&dockSlotFor(b)==-1);
+ wins.clear();buildDock();assert(activeDock==-1&&dockCounts==vector<int>({0,0}));
+ wins={{{L"New",L"C:\\Test\\Third.exe"},b}};foreground=b;buildDock();
+ assert(activeDock==2&&dockCounts==vector<int>({0,0,1})&&running[2]==b);
  pins={link,another};loadPins();
  assert(pins.size()==2&&dockWindowId(catalogApp.id,pins)==catalogApp.id);
  catalog[catalogApp.id].arguments=L"--other";

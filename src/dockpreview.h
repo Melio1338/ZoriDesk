@@ -228,7 +228,7 @@ bool show(int clickedSlot=-1){
   }
   dismiss();
  }
- if(clicked&&index<int(running.size())&&index<int(soleWindows.size())&&soleWindows[index]&&soleWindows[index]==running[index])return false;
+ if((clicked||prefs.dockPreviews==1)&&index<int(running.size())&&index<int(soleWindows.size())&&soleWindows[index]&&soleWindows[index]==running[index])return false;
  POINT pt{};RECT b{};
  if(!GetWindowRect(wnd,&b))return false;
  if(!clicked){

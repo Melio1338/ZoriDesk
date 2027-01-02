@@ -37,7 +37,7 @@ inline void redraw(){if(prefWindow)InvalidateRect(prefWindow,nullptr,FALSE);}
 inline bool* toggle(Field f){
  switch(f){
  case Blur:return &prefs.blur;case Animation:return &prefs.animations;
- case Indicators:return &prefs.indicators;case Date:return &prefs.clockDay;
+ case Date:return &prefs.clockDay;
  case AccentClock:return &prefs.accentClock;case Numbers:return &prefs.numbers;
  case TintDock:return &prefs.tintedDock;case ShowDock:return &prefs.resident;case TimeOnly:return &prefs.timeOnly;
  case Full:return &prefs.fullscreen;case Stock:return &prefs.stock;default:return nullptr;
@@ -89,7 +89,7 @@ inline void change(Field f,int n){
   }
   if(item.page==1&&!item.row)detail=-1;
   if(item.page==3&&item.row==1&&!term.empty()){
-   for(int i=0;i<themeCount;i++)if(containsSetting(builtIn(i).name,term)){themeJump=i;break;}
+   for(int i=0;i<themeCount;i++)if(matchesTheme(i,term)){themeJump=i;break;}
   }
   redraw();return;
  }
@@ -220,6 +220,7 @@ inline void change(Field f,int n){
  case DockGap:prefs.dockGap=n;break;
  case DockRadius:prefs.dockRadius=n;break;
  case DockPadding:prefs.dockPadding=n;break;
+ case Indicators:prefs.indicators=n!=0;prefs.windowCounts=n==2;break;
  case DockHover:prefs.dockHover=n;break;
  case DockFinish:prefs.dockFinish=n;break;
  case DockMark:prefs.dockMark=n;break;
@@ -252,6 +253,7 @@ inline void step(Field f,int d,bool cycle=false){
  case DockGap:v=prefs.dockGap;hi=24;by=6;break;
  case DockRadius:v=prefs.dockRadius;lo=2;hi=26;by=6;break;
  case DockPadding:v=prefs.dockPadding;lo=12;hi=28;by=4;break;
+ case Indicators:v=!prefs.indicators?0:prefs.windowCounts?2:1;hi=2;break;
  case DockHover:v=prefs.dockHover;hi=3;break;
  case DockFinish:v=prefs.dockFinish;hi=6;break;
  case DockMark:v=prefs.dockMark;hi=4;break;
@@ -333,23 +335,23 @@ inline void paint(HWND h){
  };
  if(tab==3){
   for(int i=0;i<themeCount;i++){
-   auto t=builtIn(i);float x=24+i%4*144.5f,y=65+i/4*76.f;
-   Box tile=rect(x,y,138,71);
+   auto t=builtIn(i);float x=24+i%4*144.5f,y=65+i/4*65.f;
+   Box tile=rect(x,y,138,61);
    bool hot=add(tile,Theme,i,1);
    cv.fill(tile,13,p.card);if(hot)cv.fill(tile,13,p.fg,.08f);
-   cv.fill(rect(x+6,y+5,126,40),8,t.back);
+   cv.fill(rect(x+6,y+5,126,34),8,t.back);
    cv.fill(rect(x+12,y+10,114,7),3,t.panel);
    cv.fill(rect(x+17,y+12,14,3),1.5f,t.accent);
    cv.fill(rect(x+61,y+12,16,3),1.5f,t.ink);
-   cv.fill(rect(x+13,y+20,64,20),4,t.card);
-   cv.fill(rect(x+19,y+25,31,3),1.f,t.ink);
-   cv.fill(rect(x+19,y+32,21,2),1.f,t.sub);
-   cv.fill(rect(x+81,y+20,44,20),4,t.accent);
-   cv.text(t.name,rect(x+2,y+44,134,25),12,p.fg,i==prefs.theme);
+   cv.fill(rect(x+13,y+20,64,15),4,t.card);
+   cv.fill(rect(x+19,y+23,31,3),1.f,t.ink);
+   cv.fill(rect(x+19,y+29,21,2),1.f,t.sub);
+   cv.fill(rect(x+81,y+20,44,15),4,t.accent);
+   cv.text(t.name,rect(x+2,y+38,134,22),12,p.fg,i==prefs.theme);
    if(i==themeJump&&keyboard)cv.line(pad(tile,-1),13,p.fg,1.5f);
    if(i==prefs.theme&&!prefs.customTheme){cv.line(pad(tile,1),12,p.accent,2);
-    cv.fill(rect(x+92,y+18,24,24),12,p.accent);
-    cv.glyph(L"\uE73E",rect(x+92,y+18,24,24),12,accentInk(p.accent));ring(tile,1);}
+    cv.fill(rect(x+92,y+14,24,24),12,p.accent);
+    cv.glyph(L"\uE73E",rect(x+92,y+14,24,24),12,accentInk(p.accent));ring(tile,1);}
   }
  }else if(tab==0){
   auto current=palette();

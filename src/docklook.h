@@ -91,4 +91,20 @@ inline void mark(Canvas& c,float x,float y,float pitch,int finish,int choice,flo
   c.rt->SetTransform(old);
  }else c.rt->FillEllipse(D2D1::Ellipse({x,y},2.4f*k,2.4f*k),c.color(col,.96f));
 }
+inline void status(Canvas& c,int index,int active,float x,float mid,float baseline,float side,float pitch){
+ auto t=palette();
+ if(index==active){
+  float w=min(22.f,pitch*.58f);
+  c.fill(rect(x-w/2,baseline-2,w,4),2,t.accent);
+ }else mark(c,x,baseline,pitch,prefs.dockFinish,prefs.dockMark);
+ if(!prefs.windowCounts||side<25||index>=int(dockCounts.size())||dockCounts[index]<2)return;
+ int n=dockCounts[index];
+ float w=n<10?17.f:n<100?22.f:27.f;
+ float right=x+min(side*.5f+3,pitch*.5f-2);
+ float top=max(1.f,mid-side*.5f-5);
+ auto badge=rect(right-w,top,w,17);
+ c.fill(rect(right-w-1,top-1,w+2,19),9.5f,t.dash);
+ c.fill(badge,8.5f,t.accent);
+ c.text(n>99?L"99+":to_wstring(n),badge,11,accentInk(t.accent),true);
+}
 }

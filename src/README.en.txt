@@ -1,11 +1,16 @@
-ZoriDesk 22.2 Beta · Windows 11 x64
+ZoriDesk 22.3 Beta · Windows 11 x64
+
+Colors & themes now includes 28 themes. Try Coal, Slate, Porcelain and Paper.
+In Bottom dock, set Running indicators to Counts. The bar marks the active app.
+A number shows how many windows the app has on the current desktop.
+Scroll over an app icon to switch between its windows.
 
 Bottom dock settings now include two new finishes, four hover effects and finer spacing and corner controls.
 
 Power menu previews are more compact. Tray errors no longer reveal the Windows taskbar.
 Right-click the top bar to show the Windows taskbar for 15 seconds or hide it early.
 
-Colors now includes 24 themes, with nine new dark palettes.
+Beta 21 introduced nine dark palettes.
 Ctrl+K in Settings searches settings, widgets and themes.
 Win+A or the network and audio area opens Quick Settings.
 Select a widget name for a live preview and individual appearance controls.

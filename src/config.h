@@ -23,7 +23,7 @@ struct Preferences {
  int style=0,margin=6,spacing=6,inset=6,radius=16,surface=0,frameLimit=0;
  bool tintedDock=false,accentClock=false,numbers=false,timeOnly=false;
  bool customTheme=false;
- bool animations=true,blur=true,fullscreen=true,indicators=true,clockDay=true,resident=true,stock=false;
+ bool animations=true,blur=true,fullscreen=true,indicators=true,windowCounts=true,clockDay=true,resident=true,stock=false;
 };
 inline Preferences prefs;
 inline int top=32;
@@ -67,6 +67,10 @@ inline constexpr Theme themes[]={
  {L"Amethyst Mint",0x110e20,0x2b2240,0x1b162c,0x3c3057,0xf3eeff,0x79f2d0,0x2a233e,0x41335a,0xcabce2,0x624b96,0},
  {L"Black Gold",0x100f0c,0x2b261c,0x181711,0x40392a,0xfff6df,0xeac364,0x26231a,0x383222,0xd3c5a5,0x7d6231,0},
  {L"Glacier",0x0b1216,0x1d2b31,0x121c21,0x314047,0xedfbff,0xaddaef,0x202d33,0x34454d,0xb7cdd4,0x456470,0},
+ {L"Уголь",0x181818,0x272727,0x1d1d1d,0x353535,0xf5f5f5,0xd1d1d1,0x292929,0x393939,0xbfbfbf,0x484848,0},
+ {L"Сланец",0x202328,0x30343a,0x25282d,0x383e45,0xf3f5f7,0xb1c3d6,0x30343a,0x3e444b,0xc0c7d0,0x525b65,0},
+ {L"Фарфор",0xffffff,0xf9fafb,0xeff1f4,0xffffff,0x20242a,0x465b73,0xffffff,0xe7ebef,0x515b67,0xc5cfd9,1},
+ {L"Бумага",0xfaf8f3,0xfffcf6,0xf2eee6,0xfffdf9,0x292622,0x65594b,0xfffdf9,0xece7de,0x60594f,0xd7cfc2,1},
 };
 inline constexpr int themeCount=int(ARRAYSIZE(themes));
 inline float skinRadius(float r){
@@ -80,9 +84,13 @@ inline int powerDesign(){
  return prefs.powerLook?prefs.powerLook-1:prefs.skin==5?5:prefs.skin==2||prefs.skin==4?2:prefs.skin==3?1:0;
 }
 #include "customtheme.h"
-inline Theme builtIn(int index){
+inline Theme builtIn(int index,bool english=englishUI){
  auto t=themes[std::clamp(index,0,themeCount-1)];
- if(englishUI&&index>=1&&index<=3){
+ if(english&&index>=24&&index<=27){
+  constexpr PCWSTR names[]={L"Coal",L"Slate",L"Porcelain",L"Paper"};
+  t.name=names[index-24];
+ }
+ if(english&&index>=1&&index<=3){
   constexpr PCWSTR names[]={L"GNOME",L"Graphite",L"Light",L"Plum"};
   t.name=names[index];
  }
@@ -160,6 +168,7 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
  p.dim=field(L"Dim",p.dim,25,75);p.animations=field(L"Animations",p.animations,0,1)!=0;
  p.blur=field(L"Blur",p.blur,0,1)!=0;p.fullscreen=field(L"Fullscreen",p.fullscreen,0,1)!=0;
  p.dockPreviews=field(L"DockPreviews",p.dockPreviews,0,2);
+ p.windowCounts=field(L"WindowCounts",p.windowCounts,0,1)!=0;
  p.indicators=field(L"Indicators",p.indicators,0,1)!=0;p.clockDay=field(L"ClockDay",p.clockDay,0,1)!=0;
  p.dockFinish=shape(L"DockFinish",p.dockFinish,0,6);
  p.dockHover=shape(L"DockHover",p.dockHover,0,3);

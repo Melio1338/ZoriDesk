@@ -2,14 +2,14 @@
 
 <p align="center">
   <strong>Верхняя панель, док и обзор рабочих столов для Windows 11</strong><br>
-  C++17 · Win32 · Direct2D · Beta 22.2<br>
+  C++17 · Win32 · Direct2D · Beta 22.3<br>
   <sub>Melio1338 · при участии OpenAI Codex</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.2-beta/ZoriDesk-0.22.2-beta-Setup.exe"><strong>Установить Beta 22.2</strong></a> ·
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.2-beta/ZoriDesk-22.2-Portable.zip">Portable ZIP</a> ·
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.2-beta/ZoriDesk-22.2-Portable.exe">Только EXE</a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.3-beta/ZoriDesk-0.22.3-beta-Setup.exe"><strong>Установить Beta 22.3</strong></a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.3-beta/ZoriDesk-22.3-Portable.zip">Portable ZIP</a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.3-beta/ZoriDesk-22.3-Portable.exe">Только EXE</a> ·
   <a href="https://github.com/Melio1338/ZoriDesk/releases">Все версии</a> ·
   <a href="src/README.txt">Руководство</a>
 </p>
@@ -61,6 +61,14 @@
 | ![Громкость и подключения](docs/images/quick.png) | ![Меню питания](docs/images/power.png) |
 
 *Изображения получены с помощью отрисовки ZoriDesk. Приложения, значки и показатели в примерах демонстрационные.*
+
+## [Beta 22.3](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.22.3-beta)
+
+В настройках нажмите **Ctrl + 4**, чтобы выбрать тему. В нижнем ряду появились две тёмные темы «Уголь» и «Сланец» и две светлые «Фарфор» и «Бумага».
+
+![Выбор из 28 тем в оформлении «Бумага»](docs/images/themes-22-3.png)
+
+В разделе **Нижний док → Индикаторы приложений** можно включить счётчики окон. Число появляется у приложений с несколькими окнами на текущем рабочем столе. Активное приложение выделяется полоской. Прокрутите колёсико над значком, чтобы переключаться между окнами.
 
 ## [Beta 22.2](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.22.2-beta)
 
