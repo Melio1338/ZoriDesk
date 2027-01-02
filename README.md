@@ -2,14 +2,14 @@
 
 <p align="center">
   <strong>Верхняя панель, док и обзор рабочих столов для Windows 11</strong><br>
-  C++17 · Win32 · Direct2D · Beta 22<br>
+  C++17 · Win32 · Direct2D · Beta 22.2<br>
   <sub>Melio1338 · при участии OpenAI Codex</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.0-beta/ZoriDesk-0.22.0-beta-Setup.exe"><strong>Установить Beta 22</strong></a> ·
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.0-beta/ZoriDesk-22-Portable.zip">Portable ZIP</a> ·
-  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.0-beta/ZoriDesk-22-Portable.exe">Только EXE</a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.2-beta/ZoriDesk-0.22.2-beta-Setup.exe"><strong>Установить Beta 22.2</strong></a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.2-beta/ZoriDesk-22.2-Portable.zip">Portable ZIP</a> ·
+  <a href="https://github.com/Melio1338/ZoriDesk/releases/download/v0.22.2-beta/ZoriDesk-22.2-Portable.exe">Только EXE</a> ·
   <a href="https://github.com/Melio1338/ZoriDesk/releases">Все версии</a> ·
   <a href="src/README.txt">Руководство</a>
 </p>
@@ -36,7 +36,7 @@
 
 ## Автозапуск
 
-Откройте **Настройки → Обзор** и включите **Запускать при входе в Windows**. ZoriDesk создаст ярлык для текущего пользователя. После перемещения приложения выберите новую версию там же. Перед удалением переносимой версии отключите автозапуск.
+Откройте **Настройки → Основные** и включите **Запускать при входе в Windows**. ZoriDesk создаст ярлык для текущего пользователя. После перемещения приложения выберите новую версию там же. Перед удалением переносимой версии отключите автозапуск.
 
 <details>
 <summary>Где находится переключатель</summary>
@@ -61,6 +61,21 @@
 | ![Громкость и подключения](docs/images/quick.png) | ![Меню питания](docs/images/power.png) |
 
 *Изображения получены с помощью отрисовки ZoriDesk. Приложения, значки и показатели в примерах демонстрационные.*
+
+## [Beta 22.2](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.22.2-beta)
+
+В **Настройках → Нижний док** появились «Острова» и «Матовый», четыре эффекта наведения и более точная регулировка расстояния между значками. Чтобы сразу открыть раздел, нажмите **Ctrl + 6** в настройках.
+
+![Настройки нижнего дока](docs/images/dock-22-2.png)
+
+Мастер установки показывает папку, параметры запуска и условия обновления. Во время обновления ZoriDesk перезапускается сам.
+
+<details>
+<summary>Посмотреть мастер установки</summary>
+
+![Мастер установки](docs/images/setup-22-2.png)
+
+</details>
 
 ## [Beta 22](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.22.0-beta)
 
@@ -138,7 +153,7 @@
 
 ## [Beta 15](https://github.com/Melio1338/ZoriDesk/releases/tag/v0.15.0-beta)
 
-[English guide](src/README.en.txt) · **Настройки → Обзор → English**
+[English guide](src/README.en.txt) · **Настройки → Основные → English**
 
 - Нажмите значок приложения с несколькими окнами для выбора по миниатюрам. Показ при наведении настраивается отдельно.
 - В разделе «Оболочка» добавлены меню питания «Лента» и «Фокус». В виджетах стали доступны время работы системы и Caps Lock / Num Lock.

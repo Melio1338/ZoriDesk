@@ -43,7 +43,7 @@ float hoverLevel(int slot,ULONGLONG now){
 }
 void moveHover(HWND h,int next){
  auto now=GetTickCount64();
- allowLift=animateUI();
+ allowLift=prefs.dockHover!=1&&animateUI();
  if(allowLift){
   bool idle=lifts.empty();
   auto transition=[&](int slot,float target){
@@ -214,7 +214,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     float x=10+pitch*(i+.5f),y=c.h/2;
     float glow=hoverLevel(i,now);
     DockLook::cell(c,rect(x-pitch/2+2,7,pitch-4,c.h-14),min(15.f,float(prefs.dockRadius)),prefs.dockFinish);
-    if(glow>0)c.fill(rect(x-pitch/2+2,7,pitch-4,c.h-14),min(15.f,float(prefs.dockRadius)),t.ink,.14f*glow);
+    DockLook::highlight(c,rect(x-pitch/2+2,7,pitch-4,c.h-14),min(15.f,float(prefs.dockRadius)),glow);
     if(i==dragPin)c.line(rect(x-pitch/2+2,7,pitch-4,c.h-14),10,t.accent,1.8f);
     if(i==dropPin&&i!=dragPin){
      float edge=x+(i<dragPin?-.5f:.5f)*pitch;
@@ -222,7 +222,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     }
     // Interpolate only while moving. At rest the icon is pixel-aligned
     // and all frames reuse the same native-resolution bitmap.
-    float lift=allowLift&&prefs.animations?roundf(4*c.s)*glow/c.s:0.f;
+    float lift=allowLift&&prefs.animations&&!prefs.dockHover?roundf(4*c.s)*glow/c.s:0.f;
     if(i==int(dock.size())){
      Launcher::draw(c,x,y-lift,side);
     }else{

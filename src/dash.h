@@ -68,13 +68,14 @@ void renderDash(Canvas& c,DashLayout d,int n,float t){
   Box tile=rect(area.left+2,base+8,d.step-4,d.height-16);
   DockLook::cell(c,tile,min({17.f,d.step*.27f,float(prefs.dockRadius)}),prefs.dockFinish);
   float a=down?.21f:max(.115f*on,i==n?.13f*motion.apps:0.f);
-  if(a>0)c.fill(tile,min({17.f,d.step*.27f,float(prefs.dockRadius)}),colors.ink,a);
+  if(on>0&&prefs.dockHover>=2)DockLook::highlight(c,tile,min({17.f,d.step*.27f,float(prefs.dockRadius)}),on);
+  else if(a>0)c.fill(tile,min({17.f,d.step*.27f,float(prefs.dockRadius)}),colors.ink,a);
   if(i==n){
    Launcher::draw(c,center,mid,down?d.side*.9f:d.side);
   }else{
    int pixels=int(roundf(d.side*c.s));float size=pixels/c.s;
    float side=down?size*.94f:size;
-   float lift=prefs.animations&&!down?3*on:0;
+   float lift=prefs.animations&&!prefs.dockHover&&!down?3*on:0;
    Box image=rect(roundf((center-side/2)*c.s)/c.s,roundf((mid-side/2-lift)*c.s)/c.s,side,side);
    drawIcon(dock[i],image,pixels);
    if(prefs.indicators&&running[i]){

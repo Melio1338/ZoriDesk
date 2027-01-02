@@ -249,39 +249,87 @@ sealed class Wizard : Form {
     string source;
     bool busy=false;
     static string T(string ru,string en){return Install.T(ru,en);}
+    readonly Panel sheet=new Panel();
+    readonly Color card=Color.FromArgb(33,36,49),muted=Color.FromArgb(184,191,211),accent=Color.FromArgb(186,174,255);
+    float dpi;
+    int S(int n){return (int)Math.Round(n*dpi);}
     TControl Add<TControl>(TControl c,string text,int x,int y,int w,int h) where TControl:Control {
-        c.Text=text;c.SetBounds(x,y,w,h);Controls.Add(c);return c;
+        c.Text=text;c.SetBounds(S(x),S(y),S(w),S(h));c.TabIndex=sheet.Controls.Count;
+        sheet.Controls.Add(c);return c;
+    }
+    Label Caption(string text,int x,int y,int w,int h,float size,Color ink,bool bold){
+        var c=Add(new Label(),text,x,y,w,h);
+        c.Font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular);
+        c.TextAlign=ContentAlignment.MiddleLeft;c.ForeColor=ink;c.BackColor=Color.Transparent;c.UseMnemonic=false;
+        return c;
     }
     void Style(Button b,Color color){
         b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;b.BackColor=color;b.Cursor=Cursors.Hand;
+        b.FlatAppearance.MouseOverBackColor=ControlPaint.Light(color,.12f);
     }
+    void Option(CheckBox c,string text,int y,bool selected){
+        Add(c,text,46,y,502,31);c.Checked=selected;c.BackColor=card;c.Cursor=Cursors.Hand;
+        c.FlatStyle=FlatStyle.Flat;c.Padding=new Padding(0,0,0,0);
+    }
+    void Block(Graphics g,int x,int y,int w,int h,int radius,Color color){
+        using(var path=new System.Drawing.Drawing2D.GraphicsPath())
+        using(var brush=new SolidBrush(color)){
+            int d=S(radius*2);
+            path.AddArc(S(x),S(y),d,d,180,90);path.AddArc(S(x+w)-d,S(y),d,d,270,90);
+            path.AddArc(S(x+w)-d,S(y+h)-d,d,d,0,90);path.AddArc(S(x),S(y+h)-d,d,d,90,90);
+            path.CloseFigure();g.FillPath(brush,path);
+        }
+    }
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
     public Wizard(){
-        bool update=Install.Installed!="";
+        bool update=Install.Installed!="",running=Install.Active()!="";
         source=Install.ImportDir();
-        AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
-        Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(24,26,39);ForeColor=Color.White;
-        Text="ZoriDesk Setup";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        AutoScaleMode=AutoScaleMode.None;
+        Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(17,19,28);ForeColor=Color.FromArgb(244,245,253);
+        Text=update?T("Обновление ZoriDesk","Update ZoriDesk"):T("Установка ZoriDesk","Install ZoriDesk");
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
-        ClientSize=new Size(586,462);
-        var accent=Color.FromArgb(150,232,209);
-        var title=Add(new Label(),"ZoriDesk",30,20,306,52);title.Font=new Font("Segoe UI",23,FontStyle.Bold);
-        var tag=Add(new Label(),"v"+new Version(Install.version).ToString(3)+"   BETA",366,25,187,40);
-        tag.ForeColor=accent;tag.TextAlign=ContentAlignment.MiddleRight;
-        Add(new Label(),update?T("Обновление · настройки сохранятся","Update · settings will be preserved"):T("Установка для текущего пользователя","Install for the current user"),32,79,515,28);
-        Add(path,Install.DefaultDir,34,114,401,30);path.ReadOnly=update;
-        Add(browse,T("Обзор…","Browse…"),445,110,107,35);Style(browse,Color.FromArgb(57,62,86));browse.Enabled=!update;
+        using(var g=CreateGraphics())dpi=g.DpiX/96f;
+        int dark=1;DwmSetWindowAttribute(Handle,20,ref dark,sizeof(int));
+        int extra=source==""?0:31;
+        var area=Screen.FromControl(this).WorkingArea;
+        AutoScroll=true;
+        sheet.Size=new Size(S(600),S(480+extra));
+        ClientSize=new Size(Math.Min(sheet.Width+(sheet.Height>area.Height-S(52)?SystemInformation.VerticalScrollBarWidth:0),area.Width-S(18)),Math.Min(sheet.Height,area.Height-S(52)));
+        Controls.Add(sheet);
+        var secondary=Color.FromArgb(57,61,81);
+        sheet.Paint+=(o,e)=>{
+            var g=e.Graphics;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            Block(g,28,24,52,52,15,accent);
+            Block(g,440,34,132,31,15,Color.FromArgb(47,43,71));
+            Block(g,28,97,544,125,16,card);
+            Block(g,45,138,update?510:394,37,8,BackColor);
+            Block(g,28,235,544,144+extra,16,card);
+        };
+        Caption("Z",29,23,50,51,21,BackColor,true).TextAlign=ContentAlignment.MiddleCenter;
+        Caption("ZoriDesk",94,15,320,40,20,ForeColor,true);
+        Caption(update?T("Обновление приложения","Application update"):T("Установка для текущего пользователя","Install for this user"),96,53,335,25,10,muted,false);
+        Caption("v"+new Version(Install.version).ToString(3)+"   BETA",440,34,132,31,10,accent,true).TextAlign=ContentAlignment.MiddleCenter;
+        var location=T("Папка установки","Installation folder");
+        Caption(location,44,104,500,32,11,ForeColor,true);
+        path.BorderStyle=BorderStyle.None;path.BackColor=BackColor;path.ForeColor=ForeColor;path.AccessibleName=location;
+        Add(path,Install.DefaultDir,55,147,update?490:374,22);path.ReadOnly=update;
+        Add(browse,T("Обзор…","Browse…"),449,138,106,37);Style(browse,secondary);browse.Visible=!update;
         browse.Click+=(o,e)=>{using(var d=new FolderBrowserDialog()){
             d.Description=T("Выберите родительскую папку для ZoriDesk","Choose a parent folder for ZoriDesk");
             if(d.ShowDialog(this)==DialogResult.OK)path.Text=String.Equals(Path.GetFileName(d.SelectedPath),"ZoriDesk",StringComparison.OrdinalIgnoreCase)?d.SelectedPath:Path.Combine(d.SelectedPath,"ZoriDesk");
         }};
-        Add(desk,T("Ярлык на рабочем столе","Desktop shortcut"),34,165,515,30);desk.Checked=Install.Desktop;
-        Add(boot,T("Запускать при входе в Windows","Start at sign-in"),34,200,515,30);boot.Checked=Install.Boot;boot.Enabled=Install.CanBoot;
-        Add(run,T("Запустить после установки","Launch when finished"),34,235,515,30);run.Checked=true;run.Enabled=Install.Active()=="";
-        Add(migrate,T("Скопировать настройки из запущенной Portable","Copy settings from the running portable version"),34,270,515,30);migrate.Visible=source!="";migrate.Checked=source!="";
-        Add(status,T("Если ZoriDesk работает, мастер перезапустит его автоматически. Программы и документы останутся открыты.","If ZoriDesk is running, setup will restart it automatically. Your apps and documents stay open."),33,311,520,65);
-        status.ForeColor=Color.FromArgb(192,200,225);
-        var cancel=Add(new Button(),T("Отмена","Cancel"),212,387,132,45);Style(cancel,Color.FromArgb(57,62,86));cancel.Click+=(o,e)=>Close();
-        Add(go,update?T("Обновить","Update"):T("Установить","Install"),355,387,196,45);
+        Caption(update?T("Папка и личные настройки сохранятся.","Your folder and preferences will be preserved."):T("Выберите пустую папку или укажите путь к новой.","Choose an empty folder or enter a new folder path."),44,179,508,32,9.5f,muted,false);
+        Caption(T("Параметры","Options"),44,242,500,30,11,ForeColor,true);
+        Option(desk,T("Ярлык на рабочем столе","Desktop shortcut"),273,Install.Desktop);
+        Option(boot,T("Запускать при входе в Windows","Start at sign-in"),304,Install.Boot);boot.Enabled=Install.CanBoot;
+        Option(run,T("Запустить после установки","Launch when finished"),335,true);run.Visible=!running;
+        if(running)Caption(T("ZoriDesk перезапустится автоматически.","ZoriDesk will restart automatically."),44,335,510,31,10,accent,false);
+        Option(migrate,T("Скопировать настройки из запущенной Portable","Copy settings from the running portable version"),366,source!="");migrate.Visible=source!="";
+        status=Caption(running?T("Другие приложения останутся открыты.","Your other apps will stay open."):T("Только для вашей учётной записи Windows.","Only for your Windows account."),28,398+extra,241,61,9.5f,muted,false);
+        var progress=Add(new ProgressBar(),"",28,389+extra,544,4);progress.Style=ProgressBarStyle.Marquee;progress.Visible=false;
+        var cancel=Add(new Button(),T("Отмена","Cancel"),280,406+extra,108,45);Style(cancel,secondary);cancel.Click+=(o,e)=>Close();
+        Add(go,update?T("Обновить","Update"):T("Установить","Install"),400,406+extra,172,45);
         Style(go,accent);go.ForeColor=BackColor;go.Font=new Font(Font,FontStyle.Bold);
         AcceptButton=go;CancelButton=cancel;
         FormClosing+=(o,e)=>{e.Cancel=busy;};
@@ -290,15 +338,15 @@ sealed class Wizard : Form {
             bool done=false;
             string dir=path.Text.Trim(),data=migrate.Checked?source:"";
             bool desktop=desk.Checked,start=run.Checked,auto=boot.Checked;
-            busy=true;Enabled=false;UseWaitCursor=true;
-            status.Text=T("Установка…","Installing…");
+            busy=true;Enabled=false;UseWaitCursor=true;progress.Visible=true;
+            status.Text=update?T("Обновление…","Updating…"):T("Установка…","Installing…");
             try{
                 await System.Threading.Tasks.Task.Run(()=>Install.Apply(dir,desktop,auto,start,data));
                 done=true;
             }catch(Exception ex){
                 status.Text=T("Установка не завершена.","Installation did not finish.");
                 MessageBox.Show(this,ex.Message,"ZoriDesk",MessageBoxButtons.OK,MessageBoxIcon.Warning);
-            }finally{busy=false;UseWaitCursor=false;Enabled=true;}
+            }finally{busy=false;UseWaitCursor=false;Enabled=true;progress.Visible=false;}
             if(done)Close();
         };
     }

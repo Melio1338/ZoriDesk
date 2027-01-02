@@ -18,14 +18,14 @@ inline ULONGLONG railStart=0;
 inline int tab=0,focus=0,hover=-1,pressed=-1;
 inline bool keyboard=false,tracking=false;
 inline auto startup=ZoriStartup::State::Off;
-enum Field {Detail,DetailOption,SearchSettings,SearchResult,TileMode,SavedLook,SwitchMode,Language,CssEdit,CssApply,CssOff,Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,EnabledOnly,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,AppIcon,PreviewMode,Reset};
+enum Field {Detail,DetailOption,SearchSettings,SearchResult,TileMode,SavedLook,SwitchMode,Language,CssEdit,CssApply,CssOff,Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,EnabledOnly,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,DockHover,AppIcon,PreviewMode,Reset};
 struct Target {Box r;Field field;int choice,row;};
 inline std::vector<Target> targets;
 inline constexpr Field rows[7][14]={{Pages,Theme,Icon,Shade,Blur,Animation,Speed,Autostart,Language,Reset},{Pages,Height,TimeOnly,Date,Full,Stock,FrameLimit,SwitchMode,Reset},{Pages,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,EnabledOnly,Reset},{Pages,Theme,CssEdit,CssApply,CssOff,Reset},
  {Pages,Style,Surface,Margin,Inset,Spacing,Radius,AccentClock,Numbers,Reset},
- {Pages,DockFinish,ShowDock,Icon,DockGap,DockRadius,DockPadding,TintDock,Indicators,DockMark,AppIcon,PreviewMode,Reset},
+ {Pages,DockFinish,ShowDock,Icon,DockGap,DockRadius,DockPadding,TintDock,Indicators,DockMark,DockHover,AppIcon,PreviewMode,Reset},
  {Pages,Skin,PowerLook,PreviewPower,SavedLook,SavedLook,SavedLook,Reset}};
-inline int count(){return tab==0?10:tab==1?9:tab==2?14:tab==3?6:tab==6?8:tab==5?13:10;}
+inline int count(){return tab==0?10:tab==1?9:tab==2?14:tab==3?6:tab==6?8:tab==5?14:10;}
 struct Palette {unsigned bg,card,chips,fg,sub,accent,sky;};
 inline Palette colors(){auto t=palette();return {t.back,t.card,t.chips,t.ink,t.sub,t.accent,t.sky};}
 inline void title(HWND h){
@@ -182,7 +182,7 @@ inline void change(Field f,int n){
   if(!settingsIO(true)){MessageBoxW(prefWindow,ZL(L"Не удалось сохранить текущий стиль.",L"Could not save current style."),L"ZoriDesk",MB_ICONWARNING);return;}
   auto before=prefs;settingsIO(false,n);
   if(n==5){
-   prefs.icon=before.icon;prefs.dockFinish=before.dockFinish;prefs.dockMark=before.dockMark;
+   prefs.icon=before.icon;prefs.dockFinish=before.dockFinish;prefs.dockMark=before.dockMark;prefs.dockHover=before.dockHover;
    prefs.dockGap=before.dockGap;prefs.dockRadius=before.dockRadius;
    prefs.dockPadding=before.dockPadding;prefs.tintedDock=before.tintedDock;
   }
@@ -220,6 +220,7 @@ inline void change(Field f,int n){
  case DockGap:prefs.dockGap=n;break;
  case DockRadius:prefs.dockRadius=n;break;
  case DockPadding:prefs.dockPadding=n;break;
+ case DockHover:prefs.dockHover=n;break;
  case DockFinish:prefs.dockFinish=n;break;
  case DockMark:prefs.dockMark=n;break;
  case FrameLimit:prefs.frameLimit=n;break;
@@ -248,10 +249,11 @@ inline void step(Field f,int d,bool cycle=false){
  case Inset:v=prefs.inset;hi=12;by=3;break;
  case Spacing:v=prefs.spacing;hi=12;by=3;break;
  case Radius:v=prefs.radius;hi=20;by=4;break;
- case DockGap:v=prefs.dockGap;hi=24;by=12;break;
- case DockRadius:v=prefs.dockRadius;lo=2;hi=26;by=12;break;
- case DockPadding:v=prefs.dockPadding;lo=12;hi=28;by=8;break;
- case DockFinish:v=prefs.dockFinish;hi=4;break;
+ case DockGap:v=prefs.dockGap;hi=24;by=6;break;
+ case DockRadius:v=prefs.dockRadius;lo=2;hi=26;by=6;break;
+ case DockPadding:v=prefs.dockPadding;lo=12;hi=28;by=4;break;
+ case DockHover:v=prefs.dockHover;hi=3;break;
+ case DockFinish:v=prefs.dockFinish;hi=6;break;
  case DockMark:v=prefs.dockMark;hi=4;break;
  case FrameLimit:v=prefs.frameLimit;hi=3;break;
  case Theme:v=prefs.theme;hi=themeCount-1;break;
@@ -308,10 +310,11 @@ inline void paint(HWND h){
  };
  auto segments=[&](int n,float y,int first,int delta,int last,int active,bool pct){
   int size=(last-first)/delta+1;float dx=252.f/size;
-  cv.fill(rect(320,y+12,258,40),11,p.chips);
+  float inset=tab==5?3.f:0.f;
+  cv.fill(rect(320,y+12+inset,258,40-2*inset),11,p.chips);
   for(int j=0;j<size;++j){
    int val=first+delta*j;
-   pill(rect(323+dx*j,y+15,dx,34),rows[tab][n],val,n,std::to_wstring(val)+(pct?L"%":L""),active==val);
+   pill(rect(323+dx*j,y+15+inset,dx,34-2*inset),rows[tab][n],val,n,std::to_wstring(val)+(pct?L"%":L""),active==val);
   }
  };
  auto sample=[&](::Theme t,float x,float y,float w,float ht){
@@ -439,14 +442,14 @@ inline void paint(HWND h){
   auto iconButton=rect(26,530,211,34);
   Box modeButton=rect(244,530,182,34);
   cv.fill(modeButton,12,p.card);
-  if(add(modeButton,PreviewMode,0,11))cv.fill(modeButton,12,p.fg,.10f);
-  ring(modeButton,11);
+  if(add(modeButton,PreviewMode,0,12))cv.fill(modeButton,12,p.fg,.10f);
+  ring(modeButton,12);
   PCWSTR modes[]={ZL(L"Превью · выкл.",L"Previews · off"),ZL(L"Превью · группы",L"Previews · groups"),ZL(L"Превью · все",L"Previews · all")};
   cv.text(modes[prefs.dockPreviews],rect(249,530,153,34),13,p.fg,true);
   cv.glyph(L"\uE70D",rect(397,530,24,34),12,p.sub);
   cv.fill(iconButton,12,p.card);
-  if(add(iconButton,AppIcon,0,10))cv.fill(iconButton,12,p.fg,.10f);
-  ring(iconButton,10);
+  if(add(iconButton,AppIcon,0,11))cv.fill(iconButton,12,p.fg,.10f);
+  ring(iconButton,11);
   static unsigned cached=0;
   if(cached!=Launcher::revision){cv.images.erase(L"@launcher");cached=Launcher::revision;}
   Launcher::draw(cv,46,547,21);

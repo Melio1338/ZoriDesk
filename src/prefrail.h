@@ -7,30 +7,38 @@ PCWSTR icons[]={L"\uE713",L"\uE7F4",L"\uECA5",L"\uE790",L"\uE771",L"\uE8A9",L"\u
 cv.fill(rect(-212,17,32,32),10,p.accent);
 cv.text(L"Z",rect(-212,16,32,32),21,accentInk(p.accent),true);
 cv.text(L"ZoriDesk",rect(-170,12,120,40),19,p.fg,true,true);
-cv.text(L"β 22.1",rect(-61,15,48,36),12,p.sub);
-Box searchBox=rect(-214,65,200,35);
-cv.fill(searchBox,9,p.bg);
-if(add(searchBox,SearchSettings,0,0)||searching)cv.line(searchBox,9,p.accent,1.3f);
-cv.glyph(L"\uE721",rect(-212,65,30,35),14,p.sub);
-
-cv.text(searchTerm.empty()?wstring(searching?L"│":ZL(L"Поиск",L"Search")):searchTerm.substr(searchTerm.size()>13?searchTerm.size()-13:0)+L"│",rect(-176,65,searching?130.f:103.f,35),14,searchTerm.empty()?p.sub:p.fg,false,true);
-cv.text(searching?L"Esc":L"Ctrl K",rect(-67,65,53,35),11,p.sub);
-cv.text(ZL(L"НАСТРОЙКИ",L"SETTINGS"),rect(-204,110,182,24),11,p.sub,true,true);
-float railY=138+40.f*(railStart?railPos:float(tab));
+cv.fill(rect(-65,22,51,22),8,p.fg,.065f);
+cv.text(L"β 22.2",rect(-65,22,51,22),11,p.sub,true);
+Box searchBox=rect(-214,62,200,35);
+cv.fill(searchBox,11,p.bg);
+bool searchHot=add(searchBox,SearchSettings,0,0);
+if(searchHot||searching)cv.line(searchBox,11,p.accent,1.3f);
+cv.glyph(L"\uE721",rect(-211,62,30,35),14,searching?p.fg:p.sub);
+cv.text(searchTerm.empty()?wstring(searching?L"│":ZL(L"Поиск",L"Search")):searchTerm.substr(searchTerm.size()>13?searchTerm.size()-13:0)+L"│",rect(-178,62,searching?120.f:108.f,35),14,searching?p.fg:p.sub,false,true);
+auto keyCap=searching?rect(-53,69,32,21):rect(-65,69,44,21);
+cv.fill(keyCap,6,p.fg,.075f);
+cv.text(searching?L"Esc":L"Ctrl K",keyCap,11,p.sub);
+cv.text(ZL(L"РАБОЧИЙ СТОЛ",L"DESKTOP"),rect(-204,102,182,24),11,p.sub,true,true);
+cv.text(ZL(L"ОФОРМЛЕНИЕ",L"APPEARANCE"),rect(-204,246,182,24),11,p.sub,true,true);
+// Include the gap between groups in the interpolated selection position.
+auto railTop=[](float pos){return 128.f+40.f*pos+24.f*clamp(pos-2.f,0.f,1.f);};
+float railY=railTop(railStart?railPos:float(tab));
 if(!searching&&detail!=-1){
- cv.fill(rect(-214,railY,200,36),9,p.accent,.17f);
- cv.fill(rect(-214,railY+9,3,18),2,p.accent);
+ cv.fill(rect(-214,railY,200,36),12,p.accent,.15f);
 }
 for(int j=0;j<7;++j){
- float y=138+40.f*j;Box item=rect(-214,y,200,36);
+ float y=railTop(float(j));Box item=rect(-214,y,200,36);
  bool active=j==tab&&!searching&&detail!=-1,hot=add(item,Pages,j,0);
- if(hot&&!active)cv.fill(item,9,p.fg,.065f);
- if(active)ring(item,0);
- cv.glyph(icons[j],rect(-208,y,32,36),16,active&&!lightTheme()?p.accent:p.sub);
- cv.text(names[j],rect(-170,y,132,36),14,p.fg,active,true);
- if(hot)cv.text(to_wstring(j+1),rect(-44,y,24,36),12,p.sub);
+ if(hot&&!active)cv.fill(item,12,p.fg,.075f);
+ if(active){ring(item,0);cv.fill(rect(-209,y+5,26,26),8,p.accent);}
+ cv.glyph(icons[j],rect(-209,y+5,26,26),15,active?accentInk(p.accent):hot?p.fg:p.sub);
+ cv.text(names[j],rect(-174,y,128,36),14,p.fg,active,true);
+ if(hot||keyboard){
+  auto key=rect(-42,y+8,20,20);
+  cv.fill(key,6,p.fg,.08f);
+  cv.text(to_wstring(j+1),key,11,p.fg,true);
+ }else if(active)cv.glyph(L"\uE76C",rect(-42,y,20,36),11,p.fg);
 }
-cv.fill(rect(-209,430,190,1),0,p.fg,.1f);
 Box tileSwitch=rect(-214,445,200,60);
 cv.fill(tileSwitch,12,prefs.autoTile?p.accent:p.bg,prefs.autoTile?.18f:.85f);
 if(tileJump&&keyboard)cv.line(tileSwitch,12,p.accent,2);
@@ -40,7 +48,9 @@ cv.text(ZL(L"Мозаика   ›",L"Auto tile   ›"),rect(-201,450,125,24),14,
 cv.fill(rect(-66,456,38,20),10,prefs.autoTile?p.accent:p.sub);
 cv.fill(rect(prefs.autoTile?-46.f:-64.f,458,16,16),8,prefs.autoTile?accentInk(p.accent):0xffffff);
 cv.text(ZL(L"Раскладка окон",L"Window layout"),rect(-201,475,165,21),12,p.sub,false,true);
-cv.text(ZL(L"Разделы    Ctrl + 1 … 7",L"Sections    Ctrl + 1 … 7"),rect(-202,521,188,30),12,p.sub,false,true);
+cv.text(ZL(L"Разделы",L"Sections"),rect(-202,521,94,30),12,p.sub,false,true);
+cv.fill(rect(-102,525,78,22),7,p.fg,.065f);
+cv.text(L"Ctrl + 1 … 7",rect(-102,525,78,22),11,p.sub,true);
 if(detail){
  auto back=rect(21,12,35,34);if(add(back,Detail,0,0))cv.fill(back,10,p.card);
  cv.glyph(L"\uE72B",back,17,p.fg);

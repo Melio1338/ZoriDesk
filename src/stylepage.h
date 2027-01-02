@@ -27,7 +27,7 @@ if(tab==4){
   if(auto sw=toggle(f)){
    if(add(field,f,-1,idx))cv.fill(field,9,p.fg,.05f);
    cv.fill(rect(531,y+11,47,26),13,*sw?p.accent:(lightTheme()?0xb4b4b4:0x66646a));
-   cv.fill(rect(*sw?555.f:534.f,y+14,20,20),10,0xffffff);
+   cv.fill(rect(*sw?555.f:534.f,y+14,20,20),10,*sw?accentInk(p.accent):0xffffff);
   }
   cv.text(label,rect(43,y,246,48),14,p.fg,true,true);
   return y;
@@ -44,55 +44,59 @@ if(tab==4){
  setting(8,ZL(L"Номера рабочих столов",L"Desktop numbers"));
  if(!prefs.style)cv.text(ZL(L"У сплошной панели нет внешних отступов и скругления",L"Solid panels have no outer margin or rounding"),rect(25,509,570,24),12,p.sub);
 }else{
- for(int j=0;j<5;j++){
-  float x=24+115.f*j;
-  Box b=rect(x,68,112,88);
+ for(int j=0;j<7;j++){
+  float x=24+82.f*j;
+  Box b=rect(x,68,78,82);
   bool hot=add(b,DockFinish,j,1),selected=j==prefs.dockFinish;
   cv.fill(b,13,p.card);if(hot)cv.fill(b,13,p.fg,.08f);
-  cv.fill(rect(x+7,75,98,47),8,p.sky);
-  cv.fill(rect(x+7,75,98,47),8,p.bg,.28f);
+  cv.fill(rect(x+4,73,70,44),8,p.sky);
+  cv.fill(rect(x+4,73,70,44),8,p.bg,.28f);
   float r=std::min(10.f,prefs.dockRadius*.48f);
-  DockLook::surface(cv,rect(x+11,83,90,31),r,j);
-  for(int n=0;n<4;n++){
-   float cx=x+26+20.f*n;
-   DockLook::cell(cv,rect(cx-9,86,18,23),std::min(6.f,r),j);
-   cv.fill(rect(cx-6,91,12,12),3,n==0?0x62aae6:n==1?0xefae4e:n==2?0xb787df:0x5fc6ad);
-   cv.fill(rect(cx-3,96,6,2),1,0xffffff,.8f);
-   if(n==1&&prefs.indicators)DockLook::mark(cv,cx,108.5f,20,j,prefs.dockMark,.63f);
+  DockLook::surface(cv,rect(x+7,79,64,31),r,j);
+  for(int n=0;n<3;n++){
+   float cx=x+20+19.f*n;
+   DockLook::cell(cv,rect(cx-9,82,18,23),std::min(6.f,r),j);
+   cv.fill(rect(cx-6,87,12,12),3,n==0?0x62aae6:n==1?0xefae4e:n==2?0xb787df:0x5fc6ad);
+   cv.fill(rect(cx-3,92,6,2),1,0xffffff,.8f);
+   if(n==1&&prefs.indicators)DockLook::mark(cv,cx,104.5f,20,j,prefs.dockMark,.63f);
   }
-  cv.text(DockLook::titles[j],rect(x,125,112,24),13,p.fg,selected);
+  cv.text(DockLook::titles[j],rect(x,120,78,24),12,p.fg,selected);
   if(selected){cv.line(pad(b,1),12,p.accent,2);ring(b,1);}
  }
  auto dockRow=[&](int n,PCWSTR label){
-  float y=166+float(n-2)*44;
-  Box b=rect(28,y+2,564,40);
+  float y=159+float(n-2)*40;
+  Box b=rect(28,y+1,564,38);
   ring(b,n);
   if(n>2)cv.fill(rect(42,y,536,1),0,p.fg,.09f);
   if(auto flag=toggle(rows[5][n])){
    if(add(b,rows[5][n],-1,n))cv.fill(b,9,p.fg,.06f);
-   cv.fill(rect(531,y+9,47,26),13,*flag?p.accent:(lightTheme()?0xb4b4b4:0x66646a));
-   cv.fill(rect(*flag?555.f:534.f,y+12,20,20),10,0xffffff);
+   cv.fill(rect(531,y+7,47,26),13,*flag?p.accent:(lightTheme()?0xb4b4b4:0x66646a));
+   cv.fill(rect(*flag?555.f:534.f,y+10,20,20),10,*flag?accentInk(p.accent):0xffffff);
   }
-  cv.text(label,rect(43,y,272,44),14,p.fg,true,true);
+  cv.text(label,rect(43,y,272,40),14,p.fg,true,true);
   return y;
  };
- group(166,352);
+ group(159,360);
  dockRow(2,ZL(L"Док на рабочем столе",L"Show dock on desktop"));
- segments(3,dockRow(3,ZL(L"Размер значков, пикс.",L"Icon size, px"))-10,32,8,64,prefs.icon,false);
- segments(4,dockRow(4,ZL(L"Отступ снизу, пикс.",L"Bottom margin, px"))-10,0,12,24,prefs.dockGap,false);
- segments(5,dockRow(5,ZL(L"Скругление углов, пикс.",L"Corner radius, px"))-10,2,12,26,prefs.dockRadius,false);
- segments(6,dockRow(6,ZL(L"Между значками, пикс.",L"Icon spacing, px"))-10,12,8,28,prefs.dockPadding,false);
+ segments(3,dockRow(3,ZL(L"Размер значков, пикс.",L"Icon size, px"))-12,32,8,64,prefs.icon,false);
+ segments(4,dockRow(4,ZL(L"Отступ снизу, пикс.",L"Bottom margin, px"))-12,0,6,24,prefs.dockGap,false);
+ segments(5,dockRow(5,ZL(L"Скругление углов, пикс.",L"Corner radius, px"))-12,2,6,26,prefs.dockRadius,false);
+ segments(6,dockRow(6,ZL(L"Между значками, пикс.",L"Icon spacing, px"))-12,12,4,28,prefs.dockPadding,false);
  dockRow(7,ZL(L"Цвет верхней панели",L"Use top panel color"));
  dockRow(8,ZL(L"Индикаторы приложений",L"Running indicators"));
  float y=dockRow(9,ZL(L"Форма индикатора",L"Indicator style"));
- cv.fill(rect(320,y+2,258,40),11,p.chips);
+ cv.fill(rect(320,y+3,258,34),11,p.chips);
  for(int n=0;n<5;n++){
   float x=323+n*50.4f;
-  Box b=rect(x,y+5,50.4f,34);
+  Box b=rect(x,y+6,50.4f,28);
   bool chosen=prefs.dockMark==n;
   if(add(b,DockMark,n,9))cv.fill(b,8,p.fg,.10f);
   if(chosen)cv.fill(b,8,p.accent);
   if(!n)cv.text(ZL(L"Авто",L"Auto"),b,13,chosen?accentInk(p.accent):p.fg,true);
-  else DockLook::mark(cv,x+25.2f,y+22,48,0,n,1.16f,chosen?accentInk(p.accent):p.fg);
+  else DockLook::mark(cv,x+25.2f,y+20,48,0,n,1.16f,chosen?accentInk(p.accent):p.fg);
  }
+ float fy=dockRow(10,ZL(L"Эффект наведения",L"Hover effect"));
+ PCWSTR effects[]={ZL(L"Вверх",L"Lift"),ZL(L"Тихий",L"Still"),ZL(L"Цвет",L"Tint"),ZL(L"Рамка",L"Border")};
+ cv.fill(rect(320,fy+3,258,34),11,p.chips);
+ for(int j=0;j<4;j++)pill(rect(323+63.f*j,fy+6,63,28),DockHover,j,10,effects[j],prefs.dockHover==j);
 }

@@ -1,7 +1,7 @@
 #pragma once
 // Identical materials are used on the desktop, in overview and in the picker.
 namespace DockLook {
-inline constexpr LabelSet<5> titles={{L"Классика",L"Стекло",L"Сияние",L"Плитки",L"Контур"},{L"Classic",L"Glass",L"Glow",L"Tiles",L"Outline"}};
+inline constexpr LabelSet<7> titles={{L"Классика",L"Стекло",L"Сияние",L"Плитки",L"Контур",L"Матовый",L"Острова"},{L"Classic",L"Glass",L"Glow",L"Tiles",L"Outline",L"Matte",L"Islands"}};
 inline unsigned mix(unsigned a,unsigned b,unsigned pct){
  auto part=[&](int shift){return ((((a>>shift)&255)*(100-pct)+((b>>shift)&255)*pct+50)/100)<<shift;};
  return part(16)|part(8)|part(0);
@@ -21,6 +21,14 @@ inline void surface(Canvas& c,Box b,float radius,int finish){
  if(finish==4){
   c.fill(b,radius,base,.95f);
   rim(t.accent,.88f,1.6f);return;
+ }
+ if(finish==5){
+  c.fill(b,radius,mix(base,t.accent,11));
+  rim(t.ink,.12f,1);return;
+ }
+ if(finish==6){
+  // Faint backing keeps gaps clickable on a layered window.
+  c.fill(b,radius,base,.04f);return;
  }
  bool glass=finish==1;
  int slot=finish-1;
@@ -51,14 +59,24 @@ inline void surface(Canvas& c,Box b,float radius,int finish){
  rim(glass?0xffffff:t.accent,glass?.48f:.55f,1);
 }
 inline void cell(Canvas& c,Box b,float r,int finish){
- if(finish!=3||width(b)<3)return;
+ if((finish!=3&&finish!=6)||width(b)<3)return;
+ if(finish==6)r=min(width(b),b.bottom-b.top)*.42f;
  auto t=palette();
  c.fill(b,r,prefs.tintedDock?stripColor():t.dash);
  c.rt->DrawRoundedRectangle(D2D1::RoundedRect(b,r,r),c.color(t.ink,.12f),1);
 }
+inline void highlight(Canvas& c,Box b,float r,float strength){
+ if(strength<=0)return;
+ auto t=palette();
+ if(prefs.dockFinish==6)r=min(width(b),b.bottom-b.top)*.42f;
+ if(prefs.dockHover==2)c.fill(b,r,t.accent,.32f*strength);
+ else if(prefs.dockHover==3)
+  c.rt->DrawRoundedRectangle(D2D1::RoundedRect(b,r,r),c.color(t.accent,.92f*strength),1.6f);
+ else c.fill(b,r,t.ink,.14f*strength);
+}
 inline void mark(Canvas& c,float x,float y,float pitch,int finish,int choice,float k=1.f,unsigned custom=0xffffffffu){
  auto t=palette();
- static constexpr int defaults[]={1,2,4,1,3};
+ static constexpr int defaults[]={1,2,4,1,3,2,1};
  int shape=choice?choice:defaults[finish];
  unsigned col=finish==0||finish==1?t.ink:mix(t.accent,t.ink,35);
  if(custom!=0xffffffffu)col=custom;

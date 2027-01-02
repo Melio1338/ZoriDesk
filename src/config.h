@@ -17,7 +17,7 @@ struct Preferences {
  int order[WCount]={0,WDesks,WApps,WMusic,WClock,WStats,WLang,WTray,WQuick,WPower,WPrefs,WAdd,WCalendar,WTodos,WNotes,WFocus,WStopwatch,WVolume,WBattery,WUTC,WDownloads,WFiles,WCalculator,WCountdown,WCPU,WRAM,WDisk,WNetwork,WDay,WTheme,WFind,WBlue,WAudio,WWifi,WUptime,WLocks};
  int skin=0,powerLook=0,darkChoice=0,lightChoice=2;
  bool localDesktop=true,autoTile=false;
- int dockFinish=0,dockMark=0,dockPreviews=1,switchMode=0;
+ int dockFinish=0,dockHover=0,dockMark=0,dockPreviews=1,switchMode=0;
  int theme=0,icon=48,panel=32,speed=100,dim=46;
  int dockGap=12,dockRadius=26,dockPadding=20;
  int style=0,margin=6,spacing=6,inset=6,radius=16,surface=0,frameLimit=0;
@@ -161,11 +161,12 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
  p.blur=field(L"Blur",p.blur,0,1)!=0;p.fullscreen=field(L"Fullscreen",p.fullscreen,0,1)!=0;
  p.dockPreviews=field(L"DockPreviews",p.dockPreviews,0,2);
  p.indicators=field(L"Indicators",p.indicators,0,1)!=0;p.clockDay=field(L"ClockDay",p.clockDay,0,1)!=0;
- p.dockFinish=shape(L"DockFinish",p.dockFinish,0,4);
+ p.dockFinish=shape(L"DockFinish",p.dockFinish,0,6);
+ p.dockHover=shape(L"DockHover",p.dockHover,0,3);
  p.dockMark=shape(L"DockMark",p.dockMark,0,4);
- p.dockGap=shape(L"DockGap",p.dockGap,0,24,12);
- p.dockRadius=shape(L"DockRadius",p.dockRadius,2,26,12);
- p.dockPadding=shape(L"DockPadding",p.dockPadding,12,28,8);
+ p.dockGap=shape(L"DockGap",p.dockGap,0,24,6);
+ p.dockRadius=shape(L"DockRadius",p.dockRadius,2,26,6);
+ p.dockPadding=shape(L"DockPadding",p.dockPadding,12,28,4);
  p.style=shape(L"PanelStyle",p.style,0,3);
  p.margin=shape(L"PanelMargin",p.margin,0,12,3);
  p.spacing=shape(L"PanelSpacing",p.spacing,0,12,3);
