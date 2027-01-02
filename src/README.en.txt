@@ -1,4 +1,10 @@
-ZoriDesk 22.3 Beta · Windows 11 x64
+ZoriDesk 22.4 Beta · Windows 11 x64
+
+Use Ctrl + 5 in Settings to choose a top bar edge. Ctrl + 3 opens Widgets.
+Open a widget's settings and hover over the effects to preview them.
+Use Ctrl + C and Ctrl + V in widget settings to copy and paste the surface,
+accent, corners and hover effect without changing position, width or display mode.
+The sample stays in ZoriDesk until exit and never touches the Windows clipboard.
 
 Colors & themes now includes 28 themes. Try Coal, Slate, Porcelain and Paper.
 In Bottom dock, set Running indicators to Counts. The bar marks the active app.

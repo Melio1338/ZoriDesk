@@ -6,7 +6,14 @@ if(tab==4){
   Box b=rect(x,67,140,94);bool hot=add(b,Style,j,1);
   cv.fill(b,13,p.card);if(hot)cv.fill(b,13,p.fg,.06f);
   cv.fill(rect(x+7,74,126,51),8,p.sky);
-  auto part=[&](float left,float w){cv.fill(rect(x+left,89,w,19),j?min(9.f,float(prefs.radius)*.56f):0.f,stripColor());};
+  auto part=[&](float left,float w){
+   auto panel=rect(x+left,89,w,19);
+   float r=j?min(9.f,float(prefs.radius)*.56f):0.f;
+   cv.fill(panel,r,stripColor());
+   int edge=prefs.panelEdge?prefs.panelEdge:(prefs.skin==5?3:1);
+   if(edge==4)cv.fill(rect(panel.left+min(r,w*.26f),106,w-2*min(r,w*.26f),2),1,p.accent);
+   else if(edge>=2)cv.line(pad(panel,.5f),r,edge==2?p.sub:p.accent,1);
+  };
   if(j<2)part(j?13.f:7.f,j?114.f:126.f);
   else{
    part(12,29);part(54,32);

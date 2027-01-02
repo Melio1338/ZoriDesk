@@ -10,7 +10,7 @@ inline constexpr PCWSTR widgetGlyphs[]={L"",L"\uE7F4",L"\uE917",L"\uE9E9",L"\uE7
 inline bool editingBars=false;
 inline bool listed(int id){return id!=WPower&&id!=WCPU&&id!=WRAM;}
 struct Preferences {
- int mode[WCount]{},widgetStyle[WCount]{},widgetColor[WCount]{},widgetSpace[WCount]{},widgetRound[WCount]{};
+ int mode[WCount]{},widgetStyle[WCount]{},widgetColor[WCount]{},widgetSpace[WCount]{},widgetRound[WCount]{},widgetHover[WCount]{};
  int mosaicMode=0,mosaicShare=55,mosaicGap=12;
  bool freeDrag=true;
  int placement[WCount]={0,1,2,3,3,1,0,0,0};
@@ -20,7 +20,7 @@ struct Preferences {
  int dockFinish=0,dockHover=0,dockMark=0,dockPreviews=1,switchMode=0;
  int theme=0,icon=48,panel=32,speed=100,dim=46;
  int dockGap=12,dockRadius=26,dockPadding=20;
- int style=0,margin=6,spacing=6,inset=6,radius=16,surface=0,frameLimit=0;
+ int style=0,margin=6,spacing=6,inset=6,radius=16,surface=0,panelEdge=0,frameLimit=0;
  bool tintedDock=false,accentClock=false,numbers=false,timeOnly=false;
  bool customTheme=false;
  bool animations=true,blur=true,fullscreen=true,indicators=true,windowCounts=true,clockDay=true,resident=true,stock=false;
@@ -181,6 +181,9 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
  p.spacing=shape(L"PanelSpacing",p.spacing,0,12,3);
  p.inset=shape(L"PanelInset",p.inset,0,12,3);
  p.radius=shape(L"PanelRadius",p.radius,0,20,4);
+ if(!slot||save||GetPrivateProfileIntW(key.c_str(),L"PanelEdge",-1,settingsPath.c_str())!=-1)
+  p.panelEdge=shape(L"PanelEdge",p.panelEdge,0,4);
+ else p.panelEdge=0;
  p.surface=shape(L"PanelSurface",p.surface,0,2);
  p.tintedDock=shape(L"TintedDock",p.tintedDock,0,1)!=0;
  p.accentClock=shape(L"AccentClock",p.accentClock,0,1)!=0;
@@ -203,8 +206,8 @@ inline bool settingsIO(bool save,int switchTo=-1,int slot=0){
   // One optional value per widget keeps older profile slots readable.
   auto keyName=L"Decor"+std::to_wstring(i);
   if(!slot||save||GetPrivateProfileIntW(key.c_str(),keyName.c_str(),-1,settingsPath.c_str())!=-1){
-   int v=field(keyName.c_str(),p.widgetStyle[i]+5*(p.widgetColor[i]+7*(p.widgetSpace[i]+4*p.widgetRound[i])),0,419);
-   p.widgetStyle[i]=v%5;p.widgetColor[i]=v/5%7;p.widgetSpace[i]=v/35%4;p.widgetRound[i]=v/140;
+   int v=field(keyName.c_str(),p.widgetStyle[i]+5*(p.widgetColor[i]+7*(p.widgetSpace[i]+4*(p.widgetRound[i]+3*p.widgetHover[i]))),0,2099);
+   p.widgetStyle[i]=v%5;p.widgetColor[i]=v/5%7;p.widgetSpace[i]=v/35%4;p.widgetRound[i]=v/140%3;p.widgetHover[i]=v/420;
   }
   p.mode[i]=field((L"Mode"+std::to_wstring(i)).c_str(),p.mode[i],0,2);
   p.placement[i]=field((L"Widget"+std::to_wstring(i)).c_str(),p.placement[i],0,3);

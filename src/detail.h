@@ -42,27 +42,31 @@ if(detail<0){
  if(prefs.autoTile)button(rect(24,515,248,39),50,ZL(L"Собрать окна заново",L"Retile all windows"),true);
 }else{
  int i=detail;
- cv.fill(rect(24,72,572,103),16,p.card);
- cv.surface(rect(24,72,572,103),16,p.accent,.13f);
- cv.text(ZL(L"ПРЕДПРОСМОТР",L"LIVE PREVIEW"),rect(45,83,250,23),11,p.sub,true,true);
+ cv.fill(rect(24,69,572,91),16,p.card);
+ cv.surface(rect(24,69,572,91),16,p.accent,.13f);
+ cv.text(ZL(L"ПРЕДПРОСМОТР",L"LIVE PREVIEW"),rect(45,75,250,23),11,p.sub,true,true);
+ bool sampled=widgetSample.source==i&&widgetSample.matches(i);
+ button(rect(316,75,136,28),90,sampled?ZL(L"Скопировано",L"Copied"):ZL(L"Копировать стиль",L"Copy style"),sampled);
+ if(widgetSample.source)button(rect(459,75,122,28),91,ZL(L"Вставить стиль",L"Paste style"),false);
  D2D1_MATRIX_3X2_F saved{};cv.rt->GetTransform(&saved);
  float oldWidth=cv.w;cv.w=520;
- cv.rt->SetTransform(D2D1::Matrix3x2F::Translation(50,134-top*.5f)*saved);
- topBar(cv,0,nullptr,i);cv.w=oldWidth;cv.rt->SetTransform(saved);
- cv.fill(rect(24,188,572,306),14,p.card);
- options(193,ZL(L"На панели",L"Position"),6,prefs.placement[i],{ZL(L"Скрыть",L"Hide"),ZL(L"Слева",L"Left"),ZL(L"Центр",L"Center"),ZL(L"Справа",L"Right")});
- line(243);options(244,ZL(L"Отображение",L"Display"),1,prefs.mode[i],{modeLabel(i,0),modeLabel(i,1),modeLabel(i,2)});
- line(294);options(295,ZL(L"Подложка",L"Surface"),2,prefs.widgetStyle[i],{ZL(L"Авто",L"Auto"),ZL(L"Нет",L"None"),ZL(L"Рамка",L"Line"),ZL(L"Мягкая",L"Soft"),ZL(L"Яркая",L"Solid")});
- line(345);cv.text(ZL(L"Акцент",L"Accent"),rect(42,346,155,48),14,p.fg,true,true);
+ cv.rt->SetTransform(D2D1::Matrix3x2F::Translation(50,130-top*.5f)*saved);
+ topBar(cv,previewHover>=0?i:0,nullptr,i,previewHover);cv.w=oldWidth;cv.rt->SetTransform(saved);
+ cv.fill(rect(24,170,572,337),14,p.card);
+ options(170,ZL(L"На панели",L"Position"),6,prefs.placement[i],{ZL(L"Скрыть",L"Hide"),ZL(L"Слева",L"Left"),ZL(L"Центр",L"Center"),ZL(L"Справа",L"Right")});
+ line(218);options(218,ZL(L"Отображение",L"Display"),1,prefs.mode[i],{modeLabel(i,0),modeLabel(i,1),modeLabel(i,2)});
+ line(266);options(266,ZL(L"Подложка",L"Surface"),2,prefs.widgetStyle[i],{ZL(L"Авто",L"Auto"),ZL(L"Нет",L"None"),ZL(L"Рамка",L"Line"),ZL(L"Мягкая",L"Soft"),ZL(L"Яркая",L"Solid")});
+ line(314);cv.text(ZL(L"Акцент",L"Accent"),rect(42,314,155,48),14,p.fg,true,true);
  for(int j=0;j<7;j++){
-  auto b=rect(209+j*53.f,356,28,28);unsigned tone=widgetTone(j,p.accent);
+  auto b=rect(209+j*53.f,324,28,28);unsigned tone=widgetTone(j,p.accent);
   if(add(pad(b,-6),DetailOption,30+j,0)||prefs.widgetColor[i]==j)cv.line(pad(b,-3),17,p.fg,1.5f);
   cv.fill(b,14,tone);if(!j)cv.glyph(L"\uE790",b,15,accentInk(tone));
   else if(prefs.widgetColor[i]==j)cv.glyph(L"\uE73E",b,13,accentInk(tone));
  }
- line(395);options(396,ZL(L"Расширить на",L"Extra width"),4,prefs.widgetSpace[i],{L"0 px",L"6 px",L"12 px",L"18 px"});
- line(444);options(445,ZL(L"Скругление",L"Corners"),5,prefs.widgetRound[i],{ZL(L"По теме",L"Theme"),ZL(L"Углы",L"Square"),ZL(L"Капсула",L"Pill")});
- cv.text(ZL(L"Изменения применяются сразу",L"Changes apply immediately"),rect(26,515,320,39),13,p.sub,false,true);
+ line(362);options(362,ZL(L"Расширить на",L"Extra width"),4,prefs.widgetSpace[i],{L"0 px",L"6 px",L"12 px",L"18 px"});
+ line(410);options(410,ZL(L"Скругление",L"Corners"),5,prefs.widgetRound[i],{ZL(L"По теме",L"Theme"),ZL(L"Углы",L"Square"),ZL(L"Капсула",L"Pill")});
+ line(458);options(458,ZL(L"При наведении",L"On hover"),8,prefs.widgetHover[i],{ZL(L"Мягко",L"Soft"),ZL(L"Цвет",L"Tint"),ZL(L"Линия",L"Line"),ZL(L"Рамка",L"Frame"),ZL(L"Выкл.",L"Off")});
+ cv.text(ZL(L"Наведи на эффект для просмотра",L"Hover over an effect to preview it"),rect(26,515,320,39),13,p.sub,false,true);
 }
 button(rect(365,515,230,39),70,ZL(L"Сбросить оформление",L"Reset appearance"),false);
 if(keyboard&&detailFocus>=0&&detailFocus<int(targets.size()))cv.line(pad(targets[detailFocus].r,-2),10,p.fg,1.5f);

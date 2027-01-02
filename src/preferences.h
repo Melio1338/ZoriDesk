@@ -18,14 +18,14 @@ inline ULONGLONG railStart=0;
 inline int tab=0,focus=0,hover=-1,pressed=-1;
 inline bool keyboard=false,tracking=false;
 inline auto startup=ZoriStartup::State::Off;
-enum Field {Detail,DetailOption,SearchSettings,SearchResult,TileMode,SavedLook,SwitchMode,Language,CssEdit,CssApply,CssOff,Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,EnabledOnly,Style,Margin,Inset,Spacing,Radius,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,DockHover,AppIcon,PreviewMode,Reset};
+enum Field {Detail,DetailOption,SearchSettings,SearchResult,TileMode,SavedLook,SwitchMode,Language,CssEdit,CssApply,CssOff,Autostart,Pages,Theme,Icon,Shade,Blur,Animation,Speed,Height,Indicators,Date,Full,Stock,Widget,EnabledOnly,Style,Margin,Inset,Spacing,Radius,PanelEdge,Surface,AccentClock,Numbers,TimeOnly,ShowDock,DockGap,DockRadius,DockPadding,FrameLimit,TintDock,Skin,PowerLook,PreviewPower,DockFinish,DockMark,DockHover,AppIcon,PreviewMode,Reset};
 struct Target {Box r;Field field;int choice,row;};
 inline std::vector<Target> targets;
 inline constexpr Field rows[7][14]={{Pages,Theme,Icon,Shade,Blur,Animation,Speed,Autostart,Language,Reset},{Pages,Height,TimeOnly,Date,Full,Stock,FrameLimit,SwitchMode,Reset},{Pages,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,Widget,EnabledOnly,Reset},{Pages,Theme,CssEdit,CssApply,CssOff,Reset},
- {Pages,Style,Surface,Margin,Inset,Spacing,Radius,AccentClock,Numbers,Reset},
+ {Pages,Style,Surface,Margin,Inset,Spacing,Radius,AccentClock,Numbers,PanelEdge,Reset},
  {Pages,DockFinish,ShowDock,Icon,DockGap,DockRadius,DockPadding,TintDock,Indicators,DockMark,DockHover,AppIcon,PreviewMode,Reset},
  {Pages,Skin,PowerLook,PreviewPower,SavedLook,SavedLook,SavedLook,Reset}};
-inline int count(){return tab==0?10:tab==1?9:tab==2?14:tab==3?6:tab==6?8:tab==5?14:10;}
+inline int count(){return tab==0?10:tab==1?9:tab==2?14:tab==3?6:tab==6?8:tab==5?14:tab==4?11:10;}
 struct Palette {unsigned bg,card,chips,fg,sub,accent,sky;};
 inline Palette colors(){auto t=palette();return {t.back,t.card,t.chips,t.ink,t.sub,t.accent,t.sky};}
 inline void title(HWND h){
@@ -212,6 +212,7 @@ inline void change(Field f,int n){
  case Speed:prefs.speed=n;break;
  case Height:prefs.panel=n;break;
  case Style:prefs.style=n;break;
+ case PanelEdge:prefs.panelEdge=n;break;
  case Surface:prefs.surface=n;break;
  case Margin:prefs.margin=n;break;
  case Inset:prefs.inset=n;break;
@@ -245,6 +246,7 @@ inline void step(Field f,int d,bool cycle=false){
  case SavedLook:if(cycle)change(f,focus-3);return;
  case PreviewPower:if(cycle)change(f,0);return;
  case Style:v=prefs.style;hi=3;break;
+ case PanelEdge:v=prefs.panelEdge;hi=4;break;
  case Surface:v=prefs.surface;hi=2;break;
  case Margin:v=prefs.margin;hi=12;by=3;break;
  case Inset:v=prefs.inset;hi=12;by=3;break;
@@ -282,6 +284,12 @@ inline void paint(HWND h){
  auto p=colors();if(!cv.begin(h,p.bg))return;
  scale=std::min(cv.w/W,cv.h/H);ox=(cv.w-W*scale)/2+rail*scale;oy=(cv.h-H*scale)/2;
  cv.rt->SetTransform(D2D1::Matrix3x2F::Scale(scale,scale)*D2D1::Matrix3x2F::Translation(ox,oy));
+ int previewHover=-1;
+ int sampleIndex=keyboard?detailFocus:hover;
+ if(detail>0&&sampleIndex>=0&&sampleIndex<int(targets.size())){
+  auto sample=targets[sampleIndex];
+  if(sample.field==DetailOption&&sample.choice/10==8)previewHover=sample.choice%10;
+ }
  targets.clear();
  auto ring=[&](Box r,int row){if(keyboard&&focus==row&&GetFocus()==h)cv.line(pad(r,-2),10,p.accent,2);};
  auto pill=[&](Box r,Field f,int n,int row,const std::wstring& text,bool on){
@@ -440,6 +448,15 @@ inline void paint(HWND h){
   cssButton(24,138,CssEdit,2,L"theme.css  ↗",false);
   cssButton(168,146,CssApply,3,prefs.customTheme?ZL(L"Обновить CSS",L"Reload CSS"):ZL(L"Применить CSS",L"Apply CSS"),prefs.customTheme);
   cssButton(320,106,CssOff,4,ZL(L"Без CSS",L"CSS off"),false);
+ }else if(tab==4){
+  cv.text(ZL(L"Край",L"Edge"),rect(24,530,51,34),13,p.fg,true,true);
+  PCWSTR edges[]={ZL(L"Авто",L"Auto"),ZL(L"Нет",L"None"),ZL(L"Тонкий",L"Fine"),ZL(L"Акцент",L"Accent"),ZL(L"Снизу",L"Bottom")};
+  for(int j=0;j<5;j++){
+   auto b=rect(76+j*70.f,530,67,34);
+   cv.fill(b,9,p.card);
+   pill(b,PanelEdge,j,9,edges[j],prefs.panelEdge==j);
+   if(prefs.panelEdge==j)ring(b,9);
+  }
  }else if(tab==5){
   auto iconButton=rect(26,530,211,34);
   Box modeButton=rect(244,530,182,34);
@@ -561,6 +578,10 @@ inline LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
    if(wp==VK_TAB){change(Pages,(tab+((GetKeyState(VK_SHIFT)&0x8000)?6:1))%7);return 0;}
   }
   if(detail){
+   if(detail>0&&pressed<0&&(GetKeyState(VK_CONTROL)&0x8000)&&(wp=='C'||wp=='V')){
+    if(!(lp&(1LL<<30)))option(wp=='C'?90:91);
+    return 0;
+   }
    if(wp==VK_ESCAPE||wp==VK_BACK)change(Detail,0);
    else if(wp==VK_TAB||wp==VK_RIGHT||wp==VK_LEFT){
     keyboard=true;int size=int(targets.size());

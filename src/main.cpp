@@ -35,9 +35,11 @@ HWND control,ov,previous;
 Desktops desks;
 #include "layer.h"
 #include "edge.h"
+#include "widgetmotion.h"
 struct Panel{int movingWidget=0;float dropX=-1;TopIntent intent;EdgeSlide slide;StripLayer layer;bool layered=true;HWND hwnd;HMONITOR mon;RECT r;bool attached=false,hidden=false,trackingLeave=false;Canvas c;int hot=0;int shape[2+WCount*2]{};
  int pressedWidget=0,pressedPart=0;
- float glow[WCount]={};float selected=-1;ULONGLONG last=0;};
+ WidgetMotion glow[WCount]{},selection;int hoverGoal=0;
+ bool hasSelection=false,moving=false,allowMotion=false;};
 vector<unique_ptr<Panel>> panels;
 struct Win{HWND hwnd;App app;wstring title;HTHUMBNAIL thumb=nullptr;SIZE size{};Box pos{},start{};
  RECT lastRect{};BYTE lastAlpha=0;int lastVisible=-1;DWORD pid=0,tid=0;
@@ -961,7 +963,14 @@ LRESULT CALLBACK panelProc(HWND h,UINT m,WPARAM w,LPARAM l){
   SetPropW(h,L"ZoriDeskSmooth",HANDLE(INT_PTR(p->layered?1:2)));
   EndPaint(h,&ps);return 0;
  }
- if(m==WM_TIMER&&w==23){KillTimer(h,23);InvalidateRect(h,nullptr,FALSE);return 0;}
+ if(m==WM_TIMER&&w==23){
+  if(p->moving)InvalidateRect(h,nullptr,FALSE);
+  return 0;
+ }
+ if((m==WM_SHOWWINDOW&&!w)||m==WM_DESTROY){
+  KillTimer(h,23);p->moving=false;p->hot=p->hoverGoal=0;p->hasSelection=false;
+  fill_n(p->glow,WCount,WidgetMotion{});
+ }
  if(m==appbar&&w==ABN_FULLSCREENAPP){
   SetTimer(control,coverCheck,40,nullptr);return 0;
  }

@@ -200,7 +200,10 @@ void widgetSettings(){
   else{ZoriDeskMedia::stop();nowPlaying={};Player::dismiss();}
  }
  updateWidgets();
- for(auto&p:panels){p->hot=0;fill_n(p->glow,WCount,0.f);}
+ for(auto&p:panels){
+  KillTimer(p->hwnd,23);p->moving=false;p->hot=p->hoverGoal=0;
+  fill_n(p->glow,WCount,WidgetMotion{});
+ }
 }
 #include "layout.h"
 int zone(float x,float w){return Slots(w).at(x);}
@@ -217,33 +220,52 @@ int dropGroup(const Slots& layout,float x,float width){
  }
  return x<width/3?1:x<width*2/3?2:3;
 }
-void topBar(Canvas& c,int hot,Panel* p=nullptr,int only=0){
+void topBar(Canvas& c,int hot,Panel* p=nullptr,int only=0,int sample=-1){
  auto baseColors=palette();auto colors=baseColors;float y=top*.5f;
  int n=visibleDots();Slots layout(c.w,only);
  if(p&&!p->layered)shapePanel(*p,layout);
  else for(int k=0;k<layout.count;k++)c.fill(layout.islands[k],stripRadius(),stripColor());
  if(layout.fallback)c.glyph(L"\uE713",rect(c.w/2-22,0,44,float(top)),16,colors.ink);
- if(prefs.skin==5)for(int k=0;k<layout.count;k++)
-  c.rt->DrawRoundedRectangle(D2D1::RoundedRect(pad(layout.islands[k],.8f),stripRadius(),stripRadius()),c.color(colors.accent,.48f),1.25f);
+ int edge=prefs.panelEdge?prefs.panelEdge:(prefs.skin==5?3:1);
+ if(edge>=2)for(int k=0;k<layout.count;k++){
+  auto box=layout.islands[k];
+  if(edge==4){
+   float inset=min(stripRadius(),width(box)*.26f);
+   c.fill(rect(box.left+inset,box.bottom-2,max(1.f,width(box)-2*inset),2),1,colors.accent,.85f);
+  }
+  else c.rt->DrawRoundedRectangle(D2D1::RoundedRect(pad(box,.8f),stripRadius(),stripRadius()),
+   c.color(edge==2?colors.ink:colors.accent,edge==2?.21f:.55f),1.25f);
+ }
  DotRow row(layout.b[WDesks]);
  int activeDot=p&&p->hwnd==dotGesture.owner?dotGesture.target:desks.active;
  float target=float(clamp(activeDot-row.first,0,n-1)),current=target;
  if(p){
-  bool animate=false;auto now=GetTickCount64();
-  float step=p->last?clamp(float(now-p->last)*.001f*prefs.speed/14.f,.04f,.45f):.13f;
-  p->last=now;if(p->selected<0)p->selected=target;
-  auto ease=[&](float& value,float goal){
-   if(!prefs.animations||abs(value-goal)<.014f)value=goal;
-   else{value+=(goal-value)*min(1.f,step*2.7f);animate=true;}
-  };
-  ease(p->selected,target);current=p->selected;
-  for(int i=1;i<WCount;i++)ease(p->glow[i],hot==i?1.f:0.f);
-  if(animate)SetTimer(p->hwnd,23,16,nullptr);else{KillTimer(p->hwnd,23);p->last=0;}
+  int next=hot>0&&hot<WCount&&prefs.widgetHover[hot]!=4?hot:0;
+  if(!p->hasSelection||next!=p->hoverGoal||target!=p->selection.goal||p->moving){
+   if(next!=p->hoverGoal||target!=p->selection.goal)p->allowMotion=animateUI();
+   p->hoverGoal=next;
+   auto now=std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::steady_clock::now().time_since_epoch()).count();
+   auto step=[&](bool enabled){
+    unsigned ms=enabled&&prefs.animations?14000/max(1,prefs.speed):0;
+    bool active=p->selection.tick(target,now,p->hasSelection?ms*5/4:0);
+    for(int i=1;i<WCount;i++){
+     if(i!=next&&!p->glow[i].duration&&!p->glow[i].value)continue;
+     active|=p->glow[i].tick(i==next?1.f:0.f,now,i==next?ms:ms*4/5);
+    }
+    return active;
+   };
+   bool active=step(p->allowMotion);
+   if(active&&!p->moving&&!SetTimer(p->hwnd,23,prefs.frameLimit==3?16:10,nullptr))active=step(false);
+   if(!active&&p->moving)KillTimer(p->hwnd,23);
+   p->moving=active;p->hasSelection=true;
+  }
+  current=p->selection.value;
  }
  for(int i=1;i<WCount;i++){
   auto b=layout.b[i];float len=width(b);if(len<1)continue;
   float center=b.left+len*.5f;
-  auto a=p?p->glow[i]:(hot==i?1.f:0.f);
+  auto a=p?p->glow[i].value:(hot==i?1.f:0.f);
   colors=baseColors;
   int deco=prefs.widgetStyle[i];
   colors.accent=widgetTone(prefs.widgetColor[i],colors.accent);
@@ -259,7 +281,21 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr,int only=0){
   if(marked)c.fill(targetBox,radius,colors.accent);
   if(deco==3)c.fill(targetBox,radius,colors.accent,.17f);
   if(deco==2||(!deco&&decorate&&mode==1))c.line(targetBox,radius,colors.accent,1);
-  if(a>0)c.fill(targetBox,radius,ink,.15f*a);
+  int effect=sample<0?prefs.widgetHover[i]:sample;
+  if(a>0&&effect!=4){
+   auto tint=marked?ink:colors.accent;
+   switch(effect){
+    case 1:c.fill(targetBox,radius,tint,.24f*a);break;
+    case 2:{
+     float span=max(2.f,min(54.f,len-10))*a;
+     c.fill(rect(center-span/2,edge==4?.5f:top-2.5f,span,2),1,colors.accent,a);break;
+    }
+    case 3:c.rt->DrawRoundedRectangle(D2D1::RoundedRect(pad(targetBox,.8f),radius,radius),c.color(tint,.88f*a),1.5f);break;
+    default:c.fill(targetBox,radius,ink,.15f*a);
+   }
+  }
+  // Keep meters, workspace dots and key states visible on a solid accent.
+  if(marked)colors.accent=colors.sub=ink;
   switch(i){
    case WUptime:{
     if(mode==2||len<70){c.glyph(widgetGlyphs[i],b,15,ink);break;}
@@ -421,7 +457,7 @@ void topBar(Canvas& c,int hot,Panel* p=nullptr,int only=0){
    if(x<(b.left+b.right)/2){mark=b.left;break;}
    mark=b.right;
   }
-  c.fill(rect(mark-1.5f,3,3.f,top-6.f),1.5f,colors.accent);
+  c.fill(rect(mark-1.5f,3,3.f,top-6.f),1.5f,baseColors.accent);
  }
 }
 

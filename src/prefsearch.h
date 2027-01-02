@@ -7,6 +7,7 @@ inline constexpr Destination indexItems[]={
  {3,1,L"Цветовые темы",L"Color themes",L"палитра тёмная светлая dark light"},
  {2,1,L"Виджеты",L"Widgets",L"музыка плеер часы сеть громкость мониторинг music player clock volume cpu ram"},
  {5,2,L"Нижний док",L"Desktop dock",L"панель задач taskbar"},
+ {4,9,L"Край верхней панели",L"Top bar edge",L"обводка рамка линия снизу accent border outline"},
  {4,1,L"Вид верхней панели",L"Top bar layout",L"острова отступы расстояние фон скругление spacing margin radius background"},
  {1,7,L"Переключение окон",L"Window switcher",L"alt tab монитор monitor"},
  {0,7,L"Запуск с Windows",L"Start with Windows",L"автозапуск startup login"},
